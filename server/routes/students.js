@@ -70,10 +70,14 @@ router.post('/', writeAuthMiddleware, (req, res) => {
     return res.status(403).json({ error: '无权访问此班级' })
   }
 
-  const cleanStudentName = cleanName(name)
-  if (!cleanStudentName) {
+  const rawName = typeof name === 'string' ? name.replace(/[\u0000-\u001F\u007F]/g, '').trim() : ''
+  if (!rawName) {
     return res.status(400).json({ error: '学生姓名不能为空（1-20 个字）' })
   }
+  if (rawName.length > MAX_NAME) {
+    return res.status(400).json({ error: `学生姓名最多 ${MAX_NAME} 个字` })
+  }
+  const cleanStudentName = rawName
   const cleanStudentNo = cleanNo(studentNo)
 
   const id = uuidv4()
@@ -95,6 +99,13 @@ router.post('/', writeAuthMiddleware, (req, res) => {
 
 // 更新学生
 router.put('/:id', writeAuthMiddleware, (req, res) => {
+  // 姓名是展示主键：空名/超长会让列表、座位、周报出现空行，必须在入口拦住
+  if (req.body && req.body.name !== undefined) {
+    const raw = typeof req.body.name === 'string' ? req.body.name.replace(/[\u0000-\u001F\u007F]/g, '').trim() : ''
+    if (!raw) return res.status(400).json({ error: '学生姓名不能为空' })
+    if (raw.length > MAX_NAME) return res.status(400).json({ error: `学生姓名最多 ${MAX_NAME} 个字` })
+    req.body.name = raw
+  }
   const { name, studentNo } = req.body
 
   // 验证学生归属

@@ -61,12 +61,13 @@ router.post('/', writeAuthMiddleware, (req, res) => {
     newExp = student.pet_exp
     newLevel = student.pet_level
 
-    if (student && student.pet_type) {
+    if (student) {
       // 设计约定：宠物经验 = 累计积分（不小于 0）
+      // 注意：无宠物学生也要同步，否则领养时经验为 0、等级错乱（2026-12-07 QA 发现）
       newExp = Math.max(0, student.total_points)
       newLevel = calculateLevel(newExp)
 
-      if (newLevel === 8 && student.pet_level < 8) {
+      if (student.pet_type && newLevel === 8 && student.pet_level < 8) {
         db.prepare('INSERT INTO badges (id, student_id, pet_type, earned_at) VALUES (?, ?, ?, ?)')
           .run(uuidv4(), studentId, student.pet_type, now)
         graduated = true

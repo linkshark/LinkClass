@@ -110,10 +110,35 @@ export function restoreBackup(req, res) {
   try {
     const run = db.transaction(() => {
       // ② 事务内先清后插：只清当前账号的数据
-      db.prepare('DELETE FROM evaluation_records WHERE class_id IN (SELECT id FROM classes WHERE user_id = ?)').run(req.userId)
-      db.prepare('DELETE FROM badges WHERE student_id IN (SELECT s.id FROM students s JOIN classes c ON s.class_id = c.id WHERE c.user_id = ?)').run(req.userId)
-      db.prepare('DELETE FROM students WHERE class_id IN (SELECT id FROM classes WHERE user_id = ?)').run(req.userId)
-      db.prepare('DELETE FROM classes WHERE user_id = ?').run(req.userId)
+      // 注意 FK 已开启，必须先清所有引用 students/classes 的子表（班务/档案/沟通/兑换/岗位/埋点日志等），
+      // 否则只要班里用过小组/观察/档案，导入就会 FOREIGN KEY constraint failed（2026-12-07 QA 发现）
+      const ownClasses = '(SELECT id FROM classes WHERE user_id = ?)'
+      const ownStudents = '(SELECT s.id FROM students s JOIN classes c ON s.class_id = c.id WHERE c.user_id = ?)'
+      const del = (sql) => db.prepare(sql).run(req.userId)
+      del(`DELETE FROM share_links WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM share_links WHERE student_id IN ${ownStudents}`)
+      del(`DELETE FROM group_members WHERE group_id IN (SELECT id FROM groups WHERE class_id IN ${ownClasses})`)
+      del(`DELETE FROM groups WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM seat_layouts WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM duty_plans WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM attendance_records WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM comment_templates WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM comment_records WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM term_archives WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM class_notes WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM observations WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM student_profiles WHERE student_id IN ${ownStudents}`)
+      del(`DELETE FROM ai_reports WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM ai_jobs WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM comms WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM redemptions WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM rewards WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM student_positions WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM undo_log WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM evaluation_records WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM badges WHERE student_id IN ${ownStudents}`)
+      del(`DELETE FROM students WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM classes WHERE user_id = ?`)
 
       const insertClass = db.prepare('INSERT INTO classes (id, user_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       for (const c of classes) {

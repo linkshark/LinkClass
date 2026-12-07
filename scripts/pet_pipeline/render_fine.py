@@ -3086,7 +3086,7 @@ def render_fenghuang2(lv, out):
     """凤凰：圆身大鸟 + 三层翼 + 三根尾羽 + 羽冠，逐级加羽/加金"""
     PAL = dict(body=(255, 168, 86), body2=(238, 116, 62), line=(150, 64, 42),
                plume=(255, 206, 120), gold=(255, 214, 110), flame=(255, 120, 60),
-               disc={1: (44, 30, 34), 2: (96, 52, 44), 3: (128, 68, 46), 4: (150, 88, 50),
+               disc={1: (250, 214, 176), 2: (96, 52, 44), 3: (128, 68, 46), 4: (150, 88, 50),
                      5: (120, 60, 56), 6: (86, 44, 50), 7: (140, 74, 50), 8: (250, 210, 140)})
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -3099,7 +3099,7 @@ def render_fenghuang2(lv, out):
         for k in range(4):
             d.arc([196, 208 + k * 30, 316, 250 + k * 30], start=200, end=340, fill=PAL['plume'], width=7)
         draw_star(d, 256, 186, 13, PAL['gold'], PAL['line'])
-        ground_shadow(img, 256, 356, 78, 54)
+        pass  # 蛋阶段不画地面阴影：浅底盘上会显成紫边
     elif lv == 2:  # 雏鸟探头
         _big_head(img, 256, 226, 62, PAL['plume'], PAL['body'], PAL['line'], 6)
         body = ellipse_mask(S, S, 256, 320, 74, 62)
@@ -3199,7 +3199,7 @@ def render_xiezhi2(lv, out):
     PAL = dict(body=(252, 250, 246), body2=(226, 220, 232), line=(96, 88, 116),
                horn=(255, 214, 110), mane=(214, 200, 240), robe=(186, 92, 108),
                gold=(255, 208, 104),
-               disc={1: (46, 42, 66), 2: (92, 74, 108), 3: (108, 96, 140), 4: (128, 104, 120),
+               disc={1: (206, 198, 232), 2: (92, 74, 108), 3: (108, 96, 140), 4: (128, 104, 120),
                      5: (96, 88, 132), 6: (74, 66, 108), 7: (116, 96, 136), 8: (250, 238, 190)})
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -3212,7 +3212,7 @@ def render_xiezhi2(lv, out):
         draw_star(d, 256, 232, 18, PAL['gold'], PAL['line'])
         for k in range(3):
             d.arc([204, 270 + k * 22, 308, 300 + k * 22], start=200, end=340, fill=PAL['mane'], width=6)
-        ground_shadow(img, 256, 386, 90, 58)
+        pass  # 蛋阶段不画地面阴影：浅底盘上会显成紫边
     elif lv == 2:
         body = ellipse_mask(S, S, 256, 310, 78, 70)
         img.alpha_composite(paint(body, PAL['body'], PAL['body2'], PAL['line'], 6))

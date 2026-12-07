@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { v4 as uuidv4 } from 'uuid'
 import { db } from '../db.js'
-import { authMiddleware } from '../middleware/auth.js'
+import { authMiddleware, writeAuthMiddleware } from '../middleware/auth.js'
 
 const router = Router()
 
@@ -19,7 +19,19 @@ function clip(v, n) {
  * 使用行为自检上报：前端把错误/慢请求/断线重连/功能使用批量送上来。
  * 设计原则：只在本地跑，不外发；保留 30 天；失败静默，绝不影响课堂使用。
  */
-router.post('/events', authMiddleware, (req, res) => {
+const eventHits = new Map()
+router.post('/events', writeAuthMiddleware, (req, res) => {
+  // 简单限流：同一个 IP 每分钟最多 30 批（埋点是前端自动上报，游客页也会发，不能要求教师身份）
+  const ip = req.headers['x-real-ip'] || req.ip || 'unknown'
+  const now0 = Date.now()
+  const rec = eventHits.get(ip)
+  if (!rec || now0 - rec.firstAt > 60 * 1000) {
+    eventHits.set(ip, { count: 1, firstAt: now0 })
+  } else if (rec.count > 30) {
+    return res.status(429).json({ error: '上报太频繁' })
+  } else {
+    rec.count += 1
+  }
   try {
     const { sessionId, events } = req.body || {}
     if (!Array.isArray(events) || !events.length) {
@@ -118,7 +130,7 @@ router.get('/summary', authMiddleware, (req, res) => {
 })
 
 // 清理旧数据（保留最近 N 天，默认 30）
-router.post('/purge', authMiddleware, (req, res) => {
+router.post('/purge', writeAuthMiddleware, (req, res) => {
   try {
     const keep = Math.min(365, Math.max(1, Number(req.body?.keepDays) || 30))
     const before = Date.now() - keep * 24 * 60 * 60 * 1000

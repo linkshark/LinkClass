@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { db } from '../db.js'
-import { authMiddleware } from '../middleware/auth.js'
+import { authMiddleware, writeAuthMiddleware } from '../middleware/auth.js'
 import { calculateLevel, getLevelProgress } from '../utils/level.js'
 import { readFileSync } from 'node:fs'
 
@@ -292,15 +292,21 @@ router.get('/report/:classId', authMiddleware, (req, res) => {
 // ---------------------------------------------------------------------------
 // 批量评价：勾选多人一次加分（事务内逐条，任一条失败整体回滚）
 // ---------------------------------------------------------------------------
-router.post('/evaluate-batch', authMiddleware, (req, res) => {
+router.post('/evaluate-batch', writeAuthMiddleware, (req, res) => {
   try {
-    const { classId, studentIds, points, reason, category, ruleId } = req.body || {}
+    const { classId, studentIds, points, reason, category } = req.body || {}
     if (!classId || !Array.isArray(studentIds) || !studentIds.length) {
       return res.status(400).json({ error: '缺少班级或学生列表' })
     }
-    if (typeof points !== 'number' || !Number.isFinite(points) || points === 0) {
-      return res.status(400).json({ error: '分值必须是非 0 数字' })
+    // 与单条评价同口径：非零整数、|分值|≤100、理由与类别必填
+    if (typeof points !== 'number' || !Number.isInteger(points) || points === 0 || Math.abs(points) > 100) {
+      return res.status(400).json({ error: 'points 必须是 -100~100 的非零整数' })
     }
+    const cleanReason = typeof reason === 'string' ? reason.trim() : ''
+    const cleanCategory = typeof category === 'string' ? category.trim() : ''
+    if (!cleanReason) return res.status(400).json({ error: 'reason 不能为空' })
+    if (cleanReason.length > 60) return res.status(400).json({ error: 'reason 最多 60 个字' })
+    if (!cleanCategory) return res.status(400).json({ error: 'category 不能为空' })
     const cls = ownClass(classId, req.userId)
     if (!cls) return res.status(404).json({ error: '班级不存在或无权访问' })
 
@@ -313,10 +319,10 @@ router.post('/evaluate-batch', authMiddleware, (req, res) => {
     const run = db.transaction(() => {
       for (const sid of targets) {
         db.prepare('INSERT INTO evaluation_records (id, class_id, student_id, points, reason, category, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .run(require_uuid(), classId, sid, points, reason || '', category || '其他', now)
+          .run(require_uuid(), classId, sid, points, cleanReason, cleanCategory, now)
         db.prepare('UPDATE students SET total_points = total_points + ? WHERE id = ?').run(points, sid)
         const s = db.prepare('SELECT total_points, pet_type, pet_level FROM students WHERE id = ?').get(sid)
-        if (s && s.pet_type) {
+        if (s) {
           const exp = Math.max(0, s.total_points)
           const lvl = calculateLevel(exp)
           db.prepare('UPDATE students SET pet_exp = ?, pet_level = ? WHERE id = ?').run(exp, lvl, sid)

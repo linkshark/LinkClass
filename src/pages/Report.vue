@@ -158,7 +158,7 @@ const growth = computed(() => {
 
         <!-- 一句话点评 -->
         <div class="bg-white rounded-3xl shadow-lg px-6 py-4 mb-4">
-          <div class="text-xs text-gray-400 mb-1">老师的话</div>
+          <div class="text-xs text-gray-400 mb-1">本周小结（自动）</div>
           <p class="text-gray-800 leading-relaxed">{{ report.note }}</p>
         </div>
 
