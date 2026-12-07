@@ -1,33 +1,40 @@
 # =============================================================================
-# LinkClass 单机部署（Docker Compose）
+# ClassAnimal 部署 —— iStoreOS 192.168.50.5（x86_64，Docker 29 + Compose v5）
 #
-#   cp deploy/.env.example deploy/.env   # 填教师密码
-#   docker compose -f deploy/docker-compose.yml up -d --build
-#   docker compose -f deploy/docker-compose.yml logs -f
+# 线上落点：/mnt/docker/classanimal（= /opt/docker bind mount，98G 盘 84G 空闲，
+#   与 home-monitor/agents-anywhere/bark 等现有容器同一管理目录；
+#   注意 /mnt/docker 在 iStoreOS 重启瞬间位于 overlay，fstab bind 后恢复正常）
 #
-# 一个容器同时提供：静态前端 + REST API + WebSocket，监听 3002。
-# 数据保存在宿主机 ./data/pet-garden.db（SQLite 单文件，便于备份/迁移）。
+# 用法：
+#   cd /mnt/docker/classanimal
+#   docker compose -f deploy/docker-compose.yml up -d --build   # 首次/更新代码后
+#   docker compose -f deploy/docker-compose.yml logs -f         # 看日志
+#
+# 数据：/mnt/docker/classanimal/data/pet-garden.db（SQLite，容器内 /data）
+#
+# 对外链路（详见 docs/deploy-runbook.md）：
+#   冒烟:  http://19960311.xyz:5560/      (iKuai DNAT PM_pet 5560→本机3002)
+#   正式:  https://pet.19960311.xyz/      (iKuai DNAT 443→本机 nginx SNI→本机3002)
 # =============================================================================
 services:
-  linkclass:
+  classanimal:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: linkclass:latest
-    container_name: linkclass
+    image: classanimal:latest
+    container_name: classanimal
     ports:
-      - "3002:3002"
+      - "3002:3002"          # API + WS + 静态前端 同端口
     environment:
       TZ: Asia/Shanghai
       PORT: "3002"
       DB_PATH: /data/pet-garden.db
-      # 教师密码不写进仓库：真值放 deploy/.env（已 gitignore），缺失则启动失败（fail-closed）
+      # 教师密码不再写进代码库（本仓库是公开的）。真值放 deploy/.env（已 gitignore），
+      # compose 会自动读取同目录 .env 做变量插值；缺失时下面这条会直接报错停机，不会静默用弱密码。
       TEACHER_PASSWORD: ${TEACHER_PASSWORD:?请在 deploy/.env 里设置 TEACHER_PASSWORD（见 deploy/.env.example）}
-      # 需要开放自助注册时设 1（默认关闭，只有教师一人用）
-      # ALLOW_REGISTER: "1"
     volumes:
-      - ../data:/data
-    restart: unless-stopped
+      - ../data:/data       # SQLite 数据，宿主机 <项目根>/data（compose 相对路径以 deploy/ 为基准）
+    restart: unless-stopped  # 扛 iKuai 每周日 03:35 重启 / iStoreOS 重启
     logging:
       driver: json-file
       options:
