@@ -28,6 +28,7 @@ import commentRoutes from './routes/comments.js'
 import termRoutes from './routes/term.js'
 import noteRoutes from './routes/notes.js'
 import metricRoutes from './routes/metrics.js'
+import profileRoutes from './routes/profile.js'
 import groupRoutes from './routes/groups.js'
 import seatRoutes from './routes/seats.js'
 import dutyRoutes from './routes/duty.js'
@@ -139,6 +140,9 @@ apiRouter.use('/comments', commentRoutes)        // 评语库与生成
 apiRouter.use('/term', termRoutes)               // 学期归档
 apiRouter.use('/notes', noteRoutes)              // 班级记事/工作留痕
 apiRouter.use('/metrics', metricRoutes)          // 使用行为自检（错误/慢请求/功能使用）
+// 学生档案域：路由内部自带 /profile /students /dimensions /warnings /ai 前缀，
+// 直接挂到 api 根下，URL 与设计契约一致（/api/profile/:id、/api/students/:id/timeline …）
+apiRouter.use('/', profileRoutes)
 apiRouter.use('/groups', groupRoutes)        // 班务层：小组（成员 + 本周积分聚合）
 apiRouter.use('/seats', seatRoutes)          // 班务层：座位表（一表一班）
 apiRouter.use('/duty', dutyRoutes)           // 班务层：值日轮换方案

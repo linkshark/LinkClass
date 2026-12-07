@@ -112,6 +112,74 @@ function buildStudentReport(student, now = Date.now()) {
     }
   } catch { attendance = null }
 
+  // 成长档案（家长侧只放绿灯字段 + 积极观察 + 五维相对值，不含任何敏感信息）
+  let growth = null
+  try {
+    const profile = db.prepare(
+      'SELECT nickname, strengths, interests, seat_note FROM student_profiles WHERE student_id = ?'
+    ).get(student.id)
+    const obs = db.prepare(`
+      SELECT created_at AS ts, dimension, valence, content FROM observations
+      WHERE student_id = ? AND valence >= 0 ORDER BY created_at DESC LIMIT 5
+    `).all(student.id)
+
+    // 五维：近 90 天，按 category→dimension 映射聚合，用全班分布算百分位（不排名）
+    const mapping = db.prepare('SELECT category, dimension FROM dimension_mapping').all()
+    const dimOf = new Map(mapping.map((m) => [m.category, m.dimension]))
+    const DIMS = ['moral', 'academic', 'physical', 'aesthetic', 'labor']
+    const since = now - 90 * DAY
+    const evalAgg = db.prepare(
+      'SELECT student_id, category, SUM(points) AS pts FROM evaluation_records WHERE class_id = ? AND timestamp >= ? GROUP BY student_id, category'
+    ).all(student.class_id, since)
+    const obsAgg = db.prepare(
+      'SELECT student_id, dimension, COUNT(*) AS cnt FROM observations WHERE class_id = ? AND created_at >= ? GROUP BY student_id, dimension'
+    ).all(student.class_id, since)
+
+    const raw = new Map() // `${sid}|${dim}` -> value
+    const addRaw = (sid, dim, v) => {
+      const k = sid + '|' + dim
+      raw.set(k, (raw.get(k) || 0) + v)
+    }
+    for (const r of evalAgg) {
+      const d = dimOf.get(r.category)
+      if (!d) continue
+      addRaw(r.student_id, d, r.pts)
+    }
+    for (const r of obsAgg) addRaw(r.student_id, r.dimension, r.cnt * 0.5)
+
+    const dimensions = {}
+    for (const d of DIMS) {
+      const all = [...raw.entries()].filter(([k]) => k.endsWith('|' + d)).map(([, v]) => v)
+      const mine = raw.get(student.id + '|' + d) || 0
+      const count = obsAgg.filter((r) => r.student_id === student.id && r.dimension === d)
+        .reduce((n, r) => n + r.cnt, 0)
+      if (!all.length || all.length < 3) {
+        dimensions[d] = { score: 0, hasData: false }
+        continue
+      }
+      const below = all.filter((v) => v < mine).length
+      dimensions[d] = { score: Math.round((below / all.length) * 100), hasData: true }
+    }
+
+    const hasAny =
+      (profile && (profile.nickname || profile.strengths || profile.interests)) ||
+      obs.length ||
+      Object.values(dimensions).some((x) => x.hasData)
+
+    if (hasAny) {
+      growth = {
+        nickname: profile?.nickname || null,
+        strengths: profile?.strengths || null,
+        interests: profile?.interests || null,
+        seatNote: profile?.seat_note || null,
+        observations: obs,
+        dimensions
+      }
+    }
+  } catch {
+    growth = null
+  }
+
   return {
     student: { id: student.id, name: student.name, totalPoints: student.total_points || 0 },
     range: { start: weekStart, end: now },
@@ -135,6 +203,7 @@ function buildStudentReport(student, now = Date.now()) {
     classAvg,
     latestComment,
     attendance,
+    growth,
     // 一句话点评：按本周表现自动拼装（老师可改）
     note: buildNote(gained, prevRows.length ? rangePts(prevRows) : null, levelNow > levelBefore, weekRows)
   }

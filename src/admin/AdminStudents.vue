@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAdmin, daysAgoText } from '@/admin/useAdmin'
 import { useToast } from '@/composables/useToast'
 import { PET_TYPES, getPetLevelImage } from '@/data/pets'
 
 const { api, currentClassId, loadClasses } = useAdmin()
 const toast = useToast()
+const router = useRouter()
+
+// 打开学生档案（全息视图）。仅跳转，不改动本页任何数据/排序状态
+function viewProfile(s: any) {
+  router.push('/admin/students/' + s.id)
+}
 
 const loading = ref(true)
 const rows = ref<any[]>([])
@@ -250,6 +257,7 @@ async function exportCsv() {
             <td class="px-3 py-2 text-right text-xs text-slate-400">{{ daysAgoText(s.daysSince) }}</td>
             <td class="px-3 py-2">
               <div class="flex justify-end gap-1">
+                <button @click="viewProfile(s)" class="px-2 py-1 rounded-md bg-slate-100 text-slate-600 text-xs hover:bg-indigo-50 hover:text-indigo-600">档案</button>
                 <button @click="quickScore(s, 1)" class="px-2 py-1 rounded-md bg-emerald-50 text-emerald-600 text-xs">+1</button>
                 <button @click="quickScore(s, -1)" class="px-2 py-1 rounded-md bg-red-50 text-red-500 text-xs">-1</button>
                 <button @click="openPetPicker(s)" class="px-2 py-1 rounded-md bg-slate-100 text-slate-600 text-xs">换宠</button>

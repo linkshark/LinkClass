@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAdmin, fmtDateTime, daysAgoText } from '@/admin/useAdmin'
 import { useToast } from '@/composables/useToast'
 
 const { api, currentClassId, loadClasses } = useAdmin()
 const toast = useToast()
+const router = useRouter()
 
 const loading = ref(true)
 const error = ref('')
@@ -30,12 +32,43 @@ async function load() {
 
 onMounted(async () => {
   await loadClasses()
-  await load()
+  await Promise.all([load(), loadWarnings()])
 })
-watch(currentClassId, load)
+watch(currentClassId, () => { load(); loadWarnings() })
 
 const maxTrend = computed(() => Math.max(1, ...(data.value?.trend || []).map((t: any) => t.records)))
 const maxCat = computed(() => Math.max(1, ...(data.value?.categories || []).map((c: any) => c.cnt)))
+
+// ===== 需要关注（预警）=====
+// 独立请求、独立 loading/error：预警接口挂了不影响上面总览卡
+const warnings = ref<any[]>([])
+const warningsLoading = ref(false)
+const warningsError = ref('')
+const showAllWarnings = ref(false)
+const shownWarnings = computed(() => showAllWarnings.value ? warnings.value : warnings.value.slice(0, 6))
+const highCount = computed(() => warnings.value.filter((w) => w.level === 'high').length)
+const midCount = computed(() => warnings.value.filter((w) => w.level === 'mid').length)
+
+async function loadWarnings() {
+  warnings.value = []
+  warningsError.value = ''
+  if (!currentClassId.value) return
+  warningsLoading.value = true
+  try {
+    const res = await api.get(`/warnings/class/${currentClassId.value}`)
+    warnings.value = Array.isArray(res.data?.warnings) ? res.data.warnings : []
+  } catch (e) {
+    console.error('预警加载失败:', e)
+    warningsError.value = '预警暂时加载不出来，其它数据不受影响'
+  } finally {
+    warningsLoading.value = false
+  }
+}
+
+function openProfile(studentId: string) {
+  if (!studentId) return
+  router.push('/admin/students/' + studentId)
+}
 
 // 快速补一次关注（数量最少的那个学生）
 async function quickCare(stu: { id: string; name: string }) {
@@ -190,6 +223,41 @@ async function quickCare(stu: { id: string; name: string }) {
             </span>
             <span class="text-sm text-slate-700 flex-1 truncate">{{ r.student_name }} · {{ r.reason }}</span>
             <span class="text-[11px] text-slate-400">{{ fmtDateTime(r.timestamp) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 需要关注（预警，独立加载） -->
+      <div class="bg-white rounded-2xl p-5 shadow-sm">
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+          <h2 class="font-bold">需要关注</h2>
+          <span class="text-[11px] px-2 py-0.5 rounded-lg bg-rose-50 text-rose-600">高 {{ highCount }}</span>
+          <span class="text-[11px] px-2 py-0.5 rounded-lg bg-amber-50 text-amber-600">中 {{ midCount }}</span>
+          <span v-if="warningsLoading" class="text-xs text-slate-400 ml-auto">加载中…</span>
+        </div>
+
+        <div v-if="warningsError" class="text-xs text-slate-400 bg-slate-50 rounded-xl px-4 py-3">
+          {{ warningsError }}
+        </div>
+        <div v-else-if="!warningsLoading && !warnings.length" class="text-sm text-emerald-600 bg-emerald-50 rounded-xl px-4 py-3">
+          ✅ 没有需要特别关注的孩子
+        </div>
+        <button v-if="warnings.length > 6" @click="showAllWarnings = !showAllWarnings"
+                class="mt-2 text-xs text-indigo-500 hover:underline">
+          {{ showAllWarnings ? '收起' : `展开全部 ${warnings.length} 条` }}
+        </button>
+        <div v-else-if="warnings.length" class="grid sm:grid-cols-2 gap-1.5">
+          <div v-for="(w, i) in shownWarnings" :key="w.studentId + '-' + w.code + '-' + i" class="flex items-start gap-2.5 bg-slate-50 rounded-xl px-3 py-2">
+            <span class="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0" :class="w.level === 'high' ? 'bg-rose-500' : 'bg-amber-400'"></span>
+            <div class="flex-1 min-w-0">
+              <button @click="openProfile(w.studentId)" class="text-sm font-medium text-slate-700 hover:text-indigo-600 hover:underline">{{ w.name }}</button>
+              <div class="text-xs text-slate-600 leading-snug">{{ w.message }}</div>
+              <div v-if="w.evidence" class="text-[11px] text-slate-400 leading-snug">{{ w.evidence }}</div>
+            </div>
+            <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0"
+                  :class="w.level === 'high' ? 'bg-rose-50 text-rose-500' : 'bg-amber-50 text-amber-600'">
+              {{ w.level === 'high' ? '高' : '中' }}
+            </span>
           </div>
         </div>
       </div>

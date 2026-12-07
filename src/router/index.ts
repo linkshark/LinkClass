@@ -18,6 +18,7 @@ import AdminComments from '@/admin/AdminComments.vue'
 import AdminTerm from '@/admin/AdminTerm.vue'
 import AdminNotes from '@/admin/AdminNotes.vue'
 import AdminHealth from '@/admin/AdminHealth.vue'
+import Student360 from '@/admin/Student360.vue'
 
 const router = createRouter({
   history: createWebHistory('/pet-garden/'),
@@ -33,6 +34,7 @@ const router = createRouter({
       children: [
         { path: '', name: 'admin-dashboard', component: AdminDashboard },
         { path: 'students', name: 'admin-students', component: AdminStudents },
+        { path: 'students/:studentId', name: 'admin-student-360', component: Student360 },
         { path: 'groups', name: 'admin-groups', component: AdminGroups },
         { path: 'seats', name: 'admin-seats', component: AdminSeats },
         { path: 'duty', name: 'admin-duty', component: AdminDuty },

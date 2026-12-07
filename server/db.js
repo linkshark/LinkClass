@@ -134,6 +134,63 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_usage_ts ON usage_events(ts);
     CREATE INDEX IF NOT EXISTS idx_usage_type ON usage_events(type, name);
 
+    -- 学生档案主数据（2026-12-07 学生档案与全息视图）
+    -- 红绿灯设计：health_flag/psych_flag 只存 0/1 开关，不存诊断内容
+    CREATE TABLE IF NOT EXISTS student_profiles (
+      id             TEXT PRIMARY KEY,
+      student_id     TEXT NOT NULL UNIQUE,
+      gender         TEXT,
+      birth_date     TEXT,
+      nickname       TEXT,
+      strengths      TEXT,
+      interests      TEXT,
+      seat_note      TEXT,
+      family_note    TEXT,
+      health_flag    INTEGER DEFAULT 0,
+      psych_flag     INTEGER DEFAULT 0,
+      parent_contact TEXT,
+      notes          TEXT,
+      updated_at     INTEGER,
+      FOREIGN KEY(student_id) REFERENCES students(id) ON DELETE CASCADE
+    );
+
+    -- 教师观察速记（档案的喂料口，带五维归属）
+    CREATE TABLE IF NOT EXISTS observations (
+      id         TEXT PRIMARY KEY,
+      student_id TEXT NOT NULL,
+      class_id   TEXT NOT NULL,
+      dimension  TEXT NOT NULL,     -- moral|academic|physical|aesthetic|labor
+      tag        TEXT,
+      content    TEXT NOT NULL,
+      valence    INTEGER NOT NULL DEFAULT 0,  -- 1 积极 / 0 中性 / -1 需关注
+      source     TEXT DEFAULT 'teacher',      -- teacher|screen
+      created_at INTEGER,
+      FOREIGN KEY(student_id) REFERENCES students(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_obs_student ON observations(student_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_obs_class ON observations(class_id, created_at);
+
+    -- 评价规则 category → 五维映射
+    CREATE TABLE IF NOT EXISTS dimension_mapping (
+      category  TEXT PRIMARY KEY,
+      dimension TEXT NOT NULL,
+      weight    INTEGER DEFAULT 1
+    );
+
+    -- AI 画像留痕（教师确认后才写入）
+    CREATE TABLE IF NOT EXISTS ai_reports (
+      id         TEXT PRIMARY KEY,
+      student_id TEXT NOT NULL,
+      class_id   TEXT NOT NULL,
+      kind       TEXT NOT NULL,      -- profile|suggestion
+      content    TEXT NOT NULL,
+      facts_json TEXT,
+      model      TEXT,
+      created_at INTEGER,
+      FOREIGN KEY(student_id) REFERENCES students(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_student ON ai_reports(student_id, created_at);
+
     -- 配置表（key-value，存等级配置等）
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
@@ -219,6 +276,22 @@ export function initDb() {
       ('rule_8', '主动打扫卫生', 2, '健康', 0, 1704067200000),
       ('rule_9', '坚持运动', 2, '健康', 0, 1704067200000),
       ('rule_10', '不讲卫生', -1, '健康', 0, 1704067200000);
+  `)
+
+  // 默认五维映射（评价规则 category → 政策五维）
+  db.exec(`
+    INSERT OR IGNORE INTO dimension_mapping (category, dimension, weight) VALUES
+      ('学习', 'academic', 1),
+      ('行为', 'moral', 1),
+      ('纪律', 'moral', 1),
+      ('互助', 'moral', 1),
+      ('品德', 'moral', 1),
+      ('劳动', 'labor', 1),
+      ('卫生', 'labor', 1),
+      ('文艺', 'aesthetic', 1),
+      ('艺术', 'aesthetic', 1),
+      ('体育', 'physical', 1),
+      ('健康', 'physical', 1);
   `)
 
   // ---- 增量迁移（幂等，2026-12-07 安全整改）----

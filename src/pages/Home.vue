@@ -446,6 +446,8 @@ const showWeekReport = ref(false)
 const reportLoading = ref(false)
 const reportLink = ref('')
 const reportStudent = ref<Student | null>(null)
+// 学生档案（全息视图）入口：带部署 base 前缀，新窗口打开后台档案页
+const adminProfileBase = `${(import.meta as any).env.BASE_URL || '/pet-garden/'}admin/students/`
 async function createWeekReport(stu: Student) {
   reportStudent.value = stu
   reportLink.value = ''
@@ -2798,6 +2800,10 @@ onMounted(async () => {
                 <span>🐾</span>
                 <span class="font-medium">换宠物</span>
               </button>
+              <a :href="adminProfileBase + detailStudent.id" target="_blank" rel="noopener" class="px-3 py-2 bg-white/20 hover:bg-white/30 rounded-full flex items-center gap-1.5 text-white text-sm transition-colors" title="查看学生档案">
+                <span>🧭</span>
+                <span class="font-medium">查看档案</span>
+              </a>
               <button @click="closeDetailPanel" class="w-10 h-10 bg-white/20 hover:bg-white/30 rounded-full flex items-center justify-center text-white text-xl transition-colors" title="关闭">
                 ×
               </button>

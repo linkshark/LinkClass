@@ -94,6 +94,22 @@
 | DELETE | `/share/:token` | 撤销 |
 | GET | `/share/honor/:classId` | 光荣榜（本周之星 / 进步之星 / 毕业） |
 
+## 学生档案（全息视图）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/PUT | `/profile/:studentId` | 档案读写（字段白名单 + 完整度 + 关系卡） |
+| GET | `/students/:studentId/timeline` | 事件流（eval/attend/comment/note/badge/obs，UNION ALL + 分页） |
+| GET/POST | `/students/:studentId/observations` | 教师观察（五维 + 积极/中性/需关注） |
+| DELETE | `/observations/:id` | 删除观察 |
+| GET | `/students/:studentId/dimensions` | 五维相对值（百分位，缺数据 hasData=false） |
+| GET/PUT | `/dimensions/mapping` | 评价类别 → 五维映射 |
+| GET | `/warnings/class/:classId` | 关注预警（缺勤/下滑/未被看见/维度缺口，已降噪） |
+| POST | `/students/:studentId/ai/profile` | 生成画像（未配置 AI 时走本地可解释版） |
+| POST | `/students/:studentId/ai/confirm` | 确认存档（写 ai_reports 留痕） |
+| POST | `/students/:studentId/ai/suggestions` | 因材施教建议（规则生成） |
+| POST | `/ai/suggestions/:id/accept` | 采纳（写入一条观察） |
+
 ## 系统
 
 | 方法 | 路径 | 说明 |

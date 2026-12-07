@@ -54,9 +54,10 @@ async function handleSubmit() {
       const res = await api.post('/auth/teacher', { password: password.value })
       if (res.data.success) {
         setUser(res.data.user, res.data.token)
+        loading.value = false
+        password.value = ''
         emit('login', res.data.user)
         emit('close')
-        password.value = ''
       }
     } catch (err: any) {
       error.value = err.response?.data?.error || '教师密码不正确'
@@ -98,7 +99,8 @@ async function handleSubmit() {
     if (res.data.success) {
       // 保存用户信息
       setUser(res.data.user, res.data.token)
-      
+      loading.value = false
+
       emit('login', res.data.user)
       emit('close')
       

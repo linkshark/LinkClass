@@ -53,6 +53,51 @@ const petImg = computed(() => {
   if (!p) return ''
   return `${base}pets/${p.id}/lv${p.levelNow}.png`
 })
+
+// ===== 成长档案（家长侧只展示 🟢 字段）=====
+// 兼容后端两种返回形状：report.profile/observations/dimensions 或 report.growth.{...}；
+// 字段缺失时整卡不渲染，不报错、不出空壳。
+function dimLevel(d: { score: number; hasData: boolean }): string {
+  if (!d || !d.hasData) return '数据不足'
+  if (d.score >= 80) return '相对较多'
+  if (d.score >= 50) return '中等'
+  if (d.score > 0) return '相对较少'
+  return '刚刚起步'
+}
+
+const DIM_META = [
+  { key: 'moral', label: '品德' },
+  { key: 'academic', label: '学业' },
+  { key: 'physical', label: '身心' },
+  { key: 'aesthetic', label: '审美' },
+  { key: 'labor', label: '劳动' }
+]
+const growth = computed(() => {
+  const r: any = report.value || {}
+  const g = r.growth || r
+  const profile = g.profile || g
+  const observations = Array.isArray(g.observations) ? g.observations.slice(0, 5) : []
+  const dims = g.dimensions || {}
+  const dimList = DIM_META.map((d) => {
+    const item = dims[d.key] || {}
+    const score = Number(item.score)
+    return {
+      key: d.key,
+      label: d.label,
+      hasData: !!item.hasData,
+      score: isNaN(score) ? 0 : Math.max(0, Math.min(100, score))
+    }
+  })
+  const hasDims = dimList.some((d) => d.hasData)
+  return {
+    nickname: profile.nickname || '',
+    strengths: profile.strengths || '',
+    interests: profile.interests || '',
+    observations,
+    dimList,
+    hasAny: !!(profile.nickname || profile.strengths || profile.interests) || observations.length > 0 || hasDims
+  }
+})
 </script>
 
 <template>
@@ -153,6 +198,50 @@ const petImg = computed(() => {
             <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-500">{{ report.latestComment.period }}</span>
           </div>
           <p class="text-gray-800 leading-relaxed whitespace-pre-wrap">{{ report.latestComment.content }}</p>
+        </div>
+
+        <!-- 成长档案（仅老师确认过的 🟢 内容；全部缺失时整卡不渲染） -->
+        <div v-if="growth.hasAny" class="bg-white rounded-3xl shadow-lg px-6 py-5 mb-4">
+          <div class="text-xs text-gray-400 mb-3">成长档案</div>
+
+          <div v-if="growth.nickname" class="mb-2 text-sm text-gray-700">
+            <span class="text-xs text-gray-400 mr-2">小名</span>{{ growth.nickname }}
+          </div>
+          <div v-if="growth.strengths" class="mb-2">
+            <div class="text-xs text-gray-400 mb-0.5">闪光点</div>
+            <p class="text-sm text-gray-800 leading-relaxed">{{ growth.strengths }}</p>
+          </div>
+          <div v-if="growth.interests" class="mb-2">
+            <div class="text-xs text-gray-400 mb-0.5">兴趣</div>
+            <p class="text-sm text-gray-800 leading-relaxed">{{ growth.interests }}</p>
+          </div>
+
+          <!-- 五维简版（横向进度条，不引图表库） -->
+          <div v-if="growth.dimList.some(d => d.hasData)" class="mt-4">
+            <div class="text-xs text-gray-400 mb-2">五维关注分布 <span class="text-[10px] text-gray-300">（与全班相比的相对位置，不做排名）</span></div>
+            <div v-for="d in growth.dimList" :key="d.key" class="mb-2">
+              <div class="flex justify-between text-xs mb-0.5">
+                <span class="text-gray-600">{{ d.label }}</span>
+                <span class="text-gray-400">{{ dimLevel(d) }}</span>
+              </div>
+              <div class="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                <div class="h-full rounded-full"
+                     :class="d.hasData ? 'bg-gradient-to-r from-amber-300 to-orange-400' : 'bg-gray-200'"
+                     :style="{ width: (d.hasData ? d.score : 0) + '%' }"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 最近积极观察 -->
+          <div v-if="growth.observations.length" class="mt-4">
+            <div class="text-xs text-gray-400 mb-1.5">最近观察</div>
+            <div v-for="(o, i) in growth.observations" :key="i" class="flex items-start gap-2 py-1">
+              <span class="text-[11px] text-gray-400 whitespace-nowrap pt-0.5">{{ fmtTime(o.ts) }}</span>
+              <span class="text-[13px] text-gray-700 leading-snug">{{ o.content }}</span>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-gray-400 mt-3">与全班同学相比的相对位置（不做排名）· 仅展示老师确认过的内容</p>
         </div>
 
         <!-- 近 30 天考勤（只报异常，避免"出勤 0"这种误导） -->

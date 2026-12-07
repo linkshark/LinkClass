@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 教师后台外壳：左侧导航 + 顶栏（班级切换 / 教师状态）
 // 与教室大屏（/）完全独立，互不影响。
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useAdmin } from '@/admin/useAdmin'
 import { useAuth } from '@/composables/useAuth'
@@ -51,6 +51,11 @@ function onLoggedIn() {
   showAuth.value = false
   loadClasses(true)
 }
+
+// 保险：一旦拿到教师身份，任何残留在屏幕上的登录弹窗都必须关掉
+watch(isGuest, (guest) => {
+  if (!guest) showAuth.value = false
+})
 </script>
 
 <template>

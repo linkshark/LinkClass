@@ -1,7 +1,7 @@
 {
-  "name": "linkclass",
+  "name": "class-pet-garden",
   "version": "1.0.0",
-  "description": "游戏化班级管理系统：积分 + 宠物养成激励，小组/座位/值日/考勤/评语班务，家长周报沟通。自托管、单文件 SQLite。",
+  "description": "班级积分管理 + 电子宠物养成系统",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc && vite build",
@@ -38,21 +38,5 @@
     "fsevents@2.3.3": true,
     "vue-demi@0.14.10": true,
     "esbuild@0.27.7": true
-  },
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/linkshark/LinkClass.git"
-  },
-  "homepage": "https://github.com/linkshark/LinkClass",
-  "keywords": [
-    "classroom-management",
-    "education",
-    "vue3",
-    "express",
-    "sqlite",
-    "gamification",
-    "self-hosted",
-    "teacher-tools"
-  ]
+  }
 }
