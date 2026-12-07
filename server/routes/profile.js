@@ -9,6 +9,7 @@ import { db } from '../db.js'
 import { authMiddleware, writeAuthMiddleware } from '../middleware/auth.js'
 import { broadcast } from '../realtime.js'
 import { calculateLevel, getLevelProgress } from '../utils/level.js'
+import { resolveAIConfig, chatCompletion } from '../utils/ai.js'
 
 const router = Router()
 const DAY = 24 * 60 * 60 * 1000
@@ -1031,7 +1032,8 @@ const AI_SYSTEM_PROMPT = [
 ].join('\n')
 
 function aiConfigured() {
-  return !!(process.env.AI_API_KEY && process.env.AI_BASE_URL)
+  // 环境变量或后台「系统设置 → AI」里配置都算可用
+  return resolveAIConfig().configured
 }
 
 // 收集事实（供本地画像与远端 prompt 共用；绝不包含家庭/健康/心理/生日等敏感字段）
@@ -1166,42 +1168,25 @@ function profileInterestsText(profile) {
 }
 
 async function callRemoteAI(ctx, student) {
-  const base = String(process.env.AI_BASE_URL).replace(/\/+$/, '')
-  const model = process.env.AI_MODEL || 'gpt-3.5-turbo'
+  const conf = resolveAIConfig()
   const name = String(student.name || '')
   const anonymize = (s) => (name ? String(s).split(name).join('S01') : String(s))
   const factLines = ctx.facts.map((f) => `[${f.n}] ${anonymize(f.text)}`).join('\n')
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), AI_TIMEOUT)
-  try {
-    const resp = await fetch(`${base}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.AI_API_KEY}`
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.4,
-        messages: [
-          { role: 'system', content: AI_SYSTEM_PROMPT },
-          {
-            role: 'user',
-            content: `学生编号：S01\n\n可用事实：\n${factLines}\n\n请基于以上事实写一段 120-200 字的学生画像，每句末尾标注 [n]，不得推测性格、家庭、健康，不与他人比较，弱项用"可以尝试"。`
-          }
-        ]
-      }),
-      signal: controller.signal
-    })
-    if (!resp.ok) throw new Error(`AI 服务返回状态码 ${resp.status}`)
-    const data = await resp.json()
-    const content = data?.choices?.[0]?.message?.content
-    if (typeof content !== 'string' || !content.trim()) throw new Error('AI 返回内容为空')
-    return { content: capLength(content.trim(), 120, 600), model }
-  } finally {
-    clearTimeout(timer)
+  const result = await chatCompletion({
+    cfg: conf,
+    temperature: 0.4,
+    maxTokens: 800,
+    system: AI_SYSTEM_PROMPT,
+    user: `学生编号：S01\n\n可用事实：\n${factLines}\n\n请基于以上事实写一段 120-200 字的学生画像，每句末尾标注 [n]，不得推测性格、家庭、健康，不与他人比较，弱项用"可以尝试"。`
+  })
+
+  if (!result.ok) {
+    const err = new Error(result.error || 'AI 调用失败')
+    err.aiReason = result.reason
+    throw err
   }
+  return { content: capLength(result.content, 120, 600), model: result.model }
 }
 
 router.post('/students/:studentId/ai/profile', writeAuthMiddleware, async (req, res) => {

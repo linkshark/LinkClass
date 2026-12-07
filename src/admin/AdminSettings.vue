@@ -11,7 +11,101 @@ const renaming = ref(false)
 const renameValue = ref('')
 const busy = ref(false)
 
-onMounted(loadClasses)
+// ---------- AI 画像配置（可选）----------
+const aiLoading = ref(true)
+const aiPresets = ref<any[]>([])
+const aiConfig = ref<any>(null)
+const aiForm = ref({ provider: '', baseUrl: '', model: '', apiKey: '' })
+const aiTesting = ref(false)
+const aiTestResult = ref<any>(null)
+const aiSaving = ref(false)
+
+async function loadAI() {
+  aiLoading.value = true
+  try {
+    const [pRes, cRes] = await Promise.all([api.get('/ai/presets'), api.get('/ai/config')])
+    aiPresets.value = pRes.data.presets || []
+    aiConfig.value = cRes.data
+    aiForm.value = {
+      provider: cRes.data.provider || '',
+      baseUrl: cRes.data.baseUrl || '',
+      model: cRes.data.model || '',
+      apiKey: ''
+    }
+  } catch (e) {
+    console.error('AI 配置加载失败', e)
+  } finally {
+    aiLoading.value = false
+  }
+}
+
+function pickPreset(p: any) {
+  aiForm.value.provider = p.id
+  if (p.baseUrl) aiForm.value.baseUrl = p.baseUrl
+  if (p.model) aiForm.value.model = p.model
+  aiTestResult.value = null
+}
+
+async function testAI() {
+  if (!aiForm.value.baseUrl || !aiForm.value.model) {
+    toast.error('先填服务地址和模型名')
+    return
+  }
+  if (!aiForm.value.apiKey && !aiConfig.value?.configured) {
+    toast.error('先填 API Key')
+    return
+  }
+  aiTesting.value = true
+  aiTestResult.value = null
+  try {
+    const res = await api.post('/ai/test', {
+      baseUrl: aiForm.value.baseUrl,
+      model: aiForm.value.model,
+      apiKey: aiForm.value.apiKey || undefined
+    })
+    aiTestResult.value = res.data
+    if (res.data.ok) toast.success(`连接正常，${res.data.latencyMs}ms`)
+    else toast.error(res.data.error || '连接失败')
+  } catch (e: any) {
+    aiTestResult.value = { ok: false, error: e?.response?.data?.error || '测试失败' }
+    toast.error(aiTestResult.value.error)
+  } finally {
+    aiTesting.value = false
+  }
+}
+
+async function saveAI() {
+  aiSaving.value = true
+  try {
+    const res = await api.put('/ai/config', {
+      provider: aiForm.value.provider,
+      baseUrl: aiForm.value.baseUrl,
+      model: aiForm.value.model,
+      apiKey: aiForm.value.apiKey || undefined
+    })
+    aiConfig.value = res.data.config
+    aiForm.value.apiKey = ''
+    toast.success('AI 配置已保存')
+  } catch (e: any) {
+    toast.error(e?.response?.data?.error || '保存失败')
+  } finally {
+    aiSaving.value = false
+  }
+}
+
+async function clearAI() {
+  if (!window.confirm('停用 AI？停用后学生档案页会回到「本地可解释画像」，不影响已有数据。')) return
+  try {
+    const res = await api.delete('/ai/config')
+    aiConfig.value = res.data.config
+    aiForm.value = { provider: '', baseUrl: '', model: '', apiKey: '' }
+    toast.success('已停用 AI')
+  } catch {
+    toast.error('操作失败')
+  }
+}
+
+onMounted(() => { loadClasses(); loadAI() })
 
 async function createClass() {
   if (!newClassName.value.trim()) return toast.error('班级名不能为空')
@@ -140,6 +234,92 @@ async function onRestoreFile(e: Event) {
         <button @click="importFile?.click()" class="px-4 py-2 rounded-lg text-sm bg-slate-100 text-slate-600">从备份恢复</button>
         <input ref="importFile" type="file" accept=".json" class="hidden" @change="onRestoreFile" />
       </div>
+    </div>
+
+
+    <!-- AI 画像（可选） -->
+    <div class="bg-white rounded-2xl p-5 shadow-sm">
+      <div class="flex flex-wrap items-center gap-2 mb-1">
+        <h2 class="font-bold">AI 画像（可选）</h2>
+        <span v-if="aiConfig?.configured" class="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600">
+          已启用 · {{ aiConfig.source === 'env' ? '部署环境变量' : '后台配置' }}
+        </span>
+        <span v-else class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">未启用（使用本地可解释画像）</span>
+        <button v-if="aiConfig?.configured && aiConfig?.editable" @click="clearAI"
+                class="ml-auto text-xs text-slate-400 hover:text-red-500">停用</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-3">
+        配好之后，「学生档案」页的 AI 画像会由大模型润色；不配也能用（本地事实拼装，零成本）。
+        只上传脱敏后的事实清单，<b>姓名替换成编号，生日/家长联系方式/家庭要点/健康心理永不发送</b>。
+      </p>
+
+      <div v-if="aiConfig?.source === 'env'" class="text-xs bg-amber-50 text-amber-700 rounded-xl px-3 py-2 mb-3">
+        当前由部署环境变量指定（AI_BASE_URL / AI_API_KEY / AI_MODEL），后台修改不生效。
+      </div>
+
+      <div v-if="!aiLoading" class="space-y-3">
+        <div>
+          <div class="text-xs text-slate-500 mb-1.5">选一个免费服务商（国内直连，免绑卡）</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button v-for="p in aiPresets" :key="p.id" @click="pickPreset(p)"
+                    :disabled="aiConfig?.source === 'env'"
+                    class="px-2.5 py-1 rounded-lg text-xs border disabled:opacity-40"
+                    :class="aiForm.provider === p.id ? 'border-indigo-400 bg-indigo-50 text-indigo-600' : 'border-slate-200 text-slate-600 hover:border-slate-300'">
+              {{ p.name }}
+            </button>
+          </div>
+          <p v-if="aiForm.provider" class="text-[11px] text-slate-400 mt-1">
+            {{ (aiPresets.find(p => p.id === aiForm.provider) || {}).note }}
+            <a v-if="(aiPresets.find(p => p.id === aiForm.provider) || {}).signup"
+               :href="(aiPresets.find(p => p.id === aiForm.provider) || {}).signup" target="_blank"
+               class="text-indigo-500 underline ml-1">去注册 →</a>
+          </p>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-2">
+          <label class="text-xs text-slate-500">
+            服务地址（Base URL）
+            <input v-model="aiForm.baseUrl" :disabled="aiConfig?.source === 'env'"
+                   placeholder="https://open.bigmodel.cn/api/paas/v4"
+                   class="mt-1 w-full border rounded-lg px-3 py-2 text-sm disabled:bg-slate-50" />
+          </label>
+          <label class="text-xs text-slate-500">
+            模型名
+            <input v-model="aiForm.model" :disabled="aiConfig?.source === 'env'"
+                   placeholder="glm-4-flash"
+                   class="mt-1 w-full border rounded-lg px-3 py-2 text-sm disabled:bg-slate-50" />
+          </label>
+        </div>
+
+        <label class="text-xs text-slate-500 block">
+          API Key
+          <input v-model="aiForm.apiKey" type="password" :disabled="aiConfig?.source === 'env'"
+                 :placeholder="aiConfig?.keyMasked ? '已保存：' + aiConfig.keyMasked + '（留空则不改）' : '粘贴你的 Key'"
+                 class="mt-1 w-full border rounded-lg px-3 py-2 text-sm disabled:bg-slate-50" />
+        </label>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button @click="testAI" :disabled="aiTesting || aiConfig?.source === 'env'"
+                  class="px-3 py-2 rounded-lg text-sm bg-slate-100 text-slate-700 disabled:opacity-40">
+            {{ aiTesting ? '测试中…' : '测试连接' }}
+          </button>
+          <button @click="saveAI" :disabled="aiSaving || aiConfig?.source === 'env'"
+                  class="px-3 py-2 rounded-lg text-sm bg-indigo-500 text-white disabled:opacity-40">
+            {{ aiSaving ? '保存中…' : '保存' }}
+          </button>
+          <span v-if="aiTestResult" class="text-xs"
+                :class="aiTestResult.ok ? 'text-emerald-600' : 'text-red-500'">
+            {{ aiTestResult.ok ? `✓ 连接正常 ${aiTestResult.latencyMs}ms · ${aiTestResult.model || ''}` : aiTestResult.error }}
+          </span>
+        </div>
+
+        <div class="text-[11px] text-slate-400 bg-slate-50 rounded-xl px-3 py-2 leading-relaxed">
+          <b>班主任 1 分钟上手</b>：① 点上面的「智谱 GLM」→ 去注册（手机号即可，免绑卡）
+          ② 控制台复制 API Key ③ 粘到上面 → 测试连接 → 保存。
+          免费额度用完或限流时，系统会自动回退到本地画像，不会报错。
+        </div>
+      </div>
+      <div v-else class="text-xs text-slate-400">加载中…</div>
     </div>
 
     <!-- 危险区 -->

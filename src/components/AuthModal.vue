@@ -14,7 +14,7 @@ const emit = defineEmits<{
   login: [user: { id: string; username: string; isGuest: boolean }]
 }>()
 
-const { api, setUser } = useAuth()
+const { api, setUser, isGuest } = useAuth()
 
 const mode = ref<'login' | 'register' | 'teacher'>('login')
 const username = ref('')
@@ -24,6 +24,14 @@ const loading = ref(false)
 const error = ref('')
 
 // 每次打开按 initialMode 重置（403 拦截 → 教师密码模式）
+// 兜底：只要已经拿到教师身份，这个弹窗就必须关掉（防止个别环境事件时序导致停留）
+watch(isGuest, (guest) => {
+  if (!guest && props.show) {
+    loading.value = false
+    emit('close')
+  }
+})
+
 watch(() => props.show, (v) => {
   if (v) {
     mode.value = props.initialMode || 'login'
