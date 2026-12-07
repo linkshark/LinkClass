@@ -1,0 +1,252 @@
+import Database from 'better-sqlite3'
+import { join, dirname } from 'path'
+import { fileURLToPath } from 'url'
+import { mkdirSync } from 'fs'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = dirname(__filename)
+
+// 数据库路径：支持 DB_PATH 环境变量（部署时挂 /data 卷），默认 server/pet-garden.db
+const dbPath = process.env.DB_PATH || join(__dirname, 'pet-garden.db')
+// 确保目录存在（DB_PATH 指向新挂载卷时）
+mkdirSync(dirname(dbPath), { recursive: true })
+export const db = new Database(dbPath)
+
+// 初始化数据库表
+export function initDb() {
+  db.exec(`
+    -- 用户表
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      is_guest INTEGER DEFAULT 0,
+      created_at INTEGER
+    );
+
+    -- 班级表
+    CREATE TABLE IF NOT EXISTS classes (
+      id TEXT PRIMARY KEY,
+      user_id TEXT,
+      name TEXT NOT NULL,
+      created_at INTEGER,
+      updated_at INTEGER
+    );
+
+    -- 学生表
+    CREATE TABLE IF NOT EXISTS students (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      student_no TEXT,
+      total_points INTEGER DEFAULT 0,
+      pet_type TEXT,
+      pet_level INTEGER DEFAULT 1,
+      pet_exp INTEGER DEFAULT 0,
+      created_at INTEGER,
+      FOREIGN KEY (class_id) REFERENCES classes(id)
+    );
+
+    -- 徽章表
+    CREATE TABLE IF NOT EXISTS badges (
+      id TEXT PRIMARY KEY,
+      student_id TEXT NOT NULL,
+      pet_type TEXT NOT NULL,
+      earned_at INTEGER,
+      FOREIGN KEY (student_id) REFERENCES students(id)
+    );
+
+    -- 家长分享链接（只读、可撤销、可过期）：token 直接暴露给家长，不含任何账号信息
+    CREATE TABLE IF NOT EXISTS share_links (
+      token TEXT PRIMARY KEY,
+      student_id TEXT NOT NULL,
+      class_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      revoked INTEGER DEFAULT 0,
+      FOREIGN KEY (student_id) REFERENCES students(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_share_student ON share_links(student_id);
+
+    -- 考勤/请假（2026-12-07 班务层 v2）
+    CREATE TABLE IF NOT EXISTS attendance_records (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      student_id TEXT NOT NULL,
+      date TEXT NOT NULL,              -- YYYY-MM-DD（本地日）
+      status TEXT NOT NULL,            -- present / late / leave / absent
+      note TEXT,
+      created_at INTEGER,
+      updated_at INTEGER,
+      UNIQUE(class_id, student_id, date)
+    );
+    CREATE INDEX IF NOT EXISTS idx_att_class_date ON attendance_records(class_id, date);
+
+    -- 评语模板与已生成评语
+    CREATE TABLE IF NOT EXISTS comment_templates (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      category TEXT NOT NULL,          -- 学习 / 行为 / 性格 / 综合
+      content TEXT NOT NULL,
+      created_at INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS comment_records (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      student_id TEXT NOT NULL,
+      period TEXT NOT NULL,            -- 学期 / 期末 / 自定义
+      content TEXT NOT NULL,
+      created_at INTEGER
+    );
+
+    -- 学期归档（快照 JSON）
+    CREATE TABLE IF NOT EXISTS term_archives (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      snapshot_json TEXT NOT NULL,
+      created_at INTEGER
+    );
+
+    -- 班级记事/工作留痕
+    CREATE TABLE IF NOT EXISTS class_notes (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      type TEXT NOT NULL,              -- 班会 / 家访 / 安全教育 / 活动 / 其它
+      title TEXT NOT NULL,
+      content TEXT,
+      date TEXT NOT NULL,              -- YYYY-MM-DD
+      created_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_notes_class_date ON class_notes(class_id, date);
+
+    -- 使用行为自检（前端上报的埋点：错误/慢请求/WS重连/功能使用）
+    CREATE TABLE IF NOT EXISTS usage_events (
+      id TEXT PRIMARY KEY,
+      ts INTEGER NOT NULL,
+      session_id TEXT,
+      type TEXT NOT NULL,          -- error / api_slow / ws / action / perf
+      name TEXT NOT NULL,
+      value TEXT,                  -- 附加信息（JSON 字符串，截断后存储）
+      ua TEXT,
+      created_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_usage_ts ON usage_events(ts);
+    CREATE INDEX IF NOT EXISTS idx_usage_type ON usage_events(type, name);
+
+    -- 配置表（key-value，存等级配置等）
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    -- 评价规则表
+    CREATE TABLE IF NOT EXISTS evaluation_rules (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      points INTEGER NOT NULL,
+      category TEXT NOT NULL,
+      is_custom INTEGER DEFAULT 0,
+      created_at INTEGER
+    );
+
+    -- 评价记录表
+    CREATE TABLE IF NOT EXISTS evaluation_records (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      student_id TEXT NOT NULL,
+      points INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      category TEXT NOT NULL,
+      timestamp INTEGER,
+      FOREIGN KEY (class_id) REFERENCES classes(id),
+      FOREIGN KEY (student_id) REFERENCES students(id)
+    );
+
+    -- 班务层：小组（域 1）—— 只新增，不动任何现有表
+    CREATE TABLE IF NOT EXISTS groups (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      color TEXT,
+      created_at INTEGER,
+      FOREIGN KEY (class_id) REFERENCES classes(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_groups_class ON groups(class_id);
+
+    -- 小组成员（多对多；student_id 引用学生，删学生/删班都要先清）
+    CREATE TABLE IF NOT EXISTS group_members (
+      group_id TEXT NOT NULL,
+      student_id TEXT NOT NULL,
+      PRIMARY KEY (group_id, student_id),
+      FOREIGN KEY (group_id) REFERENCES groups(id),
+      FOREIGN KEY (student_id) REFERENCES students(id)
+    );
+    -- 主键已覆盖 group_id 前缀查询；按学生反查（删学生级联）需要单独索引
+    CREATE INDEX IF NOT EXISTS idx_group_members_student ON group_members(student_id);
+
+    -- 座位表（域 2）：一个班一份，class_id UNIQUE
+    CREATE TABLE IF NOT EXISTS seat_layouts (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL UNIQUE,
+      rows INTEGER,
+      cols INTEGER,
+      seats_json TEXT,
+      updated_at INTEGER,
+      FOREIGN KEY (class_id) REFERENCES classes(id)
+    );
+
+    -- 值日方案（域 3）：一个班一份，class_id UNIQUE
+    CREATE TABLE IF NOT EXISTS duty_plans (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL UNIQUE,
+      groups_json TEXT,
+      start_date INTEGER,
+      rotate_days INTEGER,
+      updated_at INTEGER,
+      FOREIGN KEY (class_id) REFERENCES classes(id)
+    );
+
+    -- 插入默认评价规则
+    INSERT OR IGNORE INTO evaluation_rules (id, name, points, category, is_custom, created_at) VALUES
+      ('rule_1', '课堂积极发言', 2, '学习', 0, 1704067200000),
+      ('rule_2', '作业完成优秀', 3, '学习', 0, 1704067200000),
+      ('rule_3', '帮助同学', 2, '行为', 0, 1704067200000),
+      ('rule_4', '遵守纪律', 1, '行为', 0, 1704067200000),
+      ('rule_5', '迟到', -1, '行为', 0, 1704067200000),
+      ('rule_6', '未完成作业', -2, '学习', 0, 1704067200000),
+      ('rule_7', '课堂捣乱', -3, '行为', 0, 1704067200000),
+      ('rule_8', '主动打扫卫生', 2, '健康', 0, 1704067200000),
+      ('rule_9', '坚持运动', 2, '健康', 0, 1704067200000),
+      ('rule_10', '不讲卫生', -1, '健康', 0, 1704067200000);
+  `)
+
+  // ---- 增量迁移（幂等，2026-12-07 安全整改）----
+  const hasColumn = (table, column) => {
+    try {
+      return db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)
+    } catch {
+      return false
+    }
+  }
+
+  // 规则归属：内置规则 user_id 为 NULL（全局）；自定义规则归属创建者
+  if (!hasColumn('evaluation_rules', 'user_id')) {
+    db.exec('ALTER TABLE evaluation_rules ADD COLUMN user_id TEXT')
+    // 历史自定义规则归到 guest（此前只有教师/游客在用），避免升级后规则"消失"
+    try {
+      const guest = db.prepare("SELECT id FROM users WHERE username = 'guest'").get()
+      if (guest) {
+        db.prepare('UPDATE evaluation_rules SET user_id = ? WHERE is_custom = 1 AND user_id IS NULL').run(guest.id)
+      }
+    } catch { /* 忽略 */ }
+  }
+
+  // 演示/测试学生标记：用字段隔离，取代前端硬编码 /^测试/ 过滤
+  if (!hasColumn('students', 'is_demo')) {
+    db.exec('ALTER TABLE students ADD COLUMN is_demo INTEGER DEFAULT 0')
+    try {
+      db.prepare("UPDATE students SET is_demo = 1 WHERE name LIKE '测试%'").run()
+    } catch { /* 忽略 */ }
+  }
+}

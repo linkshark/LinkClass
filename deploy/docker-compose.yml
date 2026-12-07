@@ -1,0 +1,35 @@
+# =============================================================================
+# LinkClass 单机部署（Docker Compose）
+#
+#   cp deploy/.env.example deploy/.env   # 填教师密码
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#   docker compose -f deploy/docker-compose.yml logs -f
+#
+# 一个容器同时提供：静态前端 + REST API + WebSocket，监听 3002。
+# 数据保存在宿主机 ./data/pet-garden.db（SQLite 单文件，便于备份/迁移）。
+# =============================================================================
+services:
+  linkclass:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: linkclass:latest
+    container_name: linkclass
+    ports:
+      - "3002:3002"
+    environment:
+      TZ: Asia/Shanghai
+      PORT: "3002"
+      DB_PATH: /data/pet-garden.db
+      # 教师密码不写进仓库：真值放 deploy/.env（已 gitignore），缺失则启动失败（fail-closed）
+      TEACHER_PASSWORD: ${TEACHER_PASSWORD:?请在 deploy/.env 里设置 TEACHER_PASSWORD（见 deploy/.env.example）}
+      # 需要开放自助注册时设 1（默认关闭，只有教师一人用）
+      # ALLOW_REGISTER: "1"
+    volumes:
+      - ../data:/data
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"

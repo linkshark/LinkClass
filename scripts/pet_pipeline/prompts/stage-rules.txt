@@ -1,0 +1,38 @@
+# 8 级进化阶段变体规则（generate.py 拼接在基准提示词之后）
+
+一致性铁律：外观（毛色/五官/主装饰）必须与参考图（_reference.png）完全一致，
+只允许下表"本阶段增量"变化。禁止改变物种、换颜色、加/减五官。
+
+## 每级变体（{style} = prompts/style.txt，{species} = seed.prompt，{ref} = 基准立绘）
+
+Lv1 蛋：
+  "Egg stage: a cute speckled egg, {species_color} shell with simple patterns,
+  sitting alone, no creature visible. {style}"
+Lv2 破壳：
+  "Hatching stage: the same creature's head peeking out of a cracked eggshell,
+  body still half inside, small and baby-like (40% of adult size). {style}"
+Lv3 少年：
+  "Baby stage: the full body of the same creature, very small and chibi (55% of
+  adult size), no accessories or props, simple and clean. {style}"
+Lv4 青年：
+  "Young stage: the same creature slightly bigger (70% of adult size), holding
+  one small simple prop related to its species, gentle expression. {style}"
+Lv5 壮年（=基准立绘，不重新生成，直接复制 _reference.png）
+Lv6 完全体：
+  "Full stage: the same creature at adult size, its main decoration upgraded
+  (richer details), a very subtle soft golden glow around its outline. {style}"
+Lv7 荣耀体：
+  "Glory stage: the same creature floating slightly above the ground, glowing
+  aura ring behind it, small sparkle particles, its decoration in a fancy
+  golden version, proud happy expression. {style}"
+Lv8 神话体：
+  "Mythic stage: the same creature radiating a radiant light aura with soft
+  rays, orbiting {family_element} elements around it (clouds/stars/data rings/
+  petals depending on family), majestic but still cute chibi, ultimate form. {style}"
+
+## 族系元素（Lv8 环绕物）
+萌兽: hearts and tiny stars
+国潮: clouds and small gold coins, auspicious mist
+奇幻: sparkles and small stars, rainbow dust
+科幻: light rings and tiny data cubes
+节日: lanterns or confetti or snowflakes (match the festival)

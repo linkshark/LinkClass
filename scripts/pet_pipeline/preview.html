@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ClassAnimal 宠物图鉴 · 审阅版</title>
+<style>
+  :root {
+    --ser-danzi:#FFB74D; --ser-guang:#4FC3F7; --ser-long:#81C784; --ser-meng:#FF8A65;
+    --ser-guochao:#EF5350; --ser-xian:#BA68C8; --ser-jieri:#FFD54F;
+    --rar-tong:#9AA5B1; --rar-jing:#4CAF50; --rar-shi:#7C4DFF; --rar-chuan:#FF9800;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; background:#FDF6EC; color:#3A2E2A; padding-bottom:60px; }
+  header { background:linear-gradient(135deg,#FF9F43,#FF6B6B); color:#fff; padding:20px 28px; box-shadow:0 2px 12px rgba(0,0,0,.15); }
+  header h1 { font-size:24px; margin-bottom:6px; }
+  header .stats { font-size:13px; opacity:.95; }
+  .filterbar { position:sticky; top:0; z-index:50; background:#fff; padding:10px 20px; box-shadow:0 2px 8px rgba(0,0,0,.08); display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .chip { border:2px solid #E8DCC8; background:#fff; border-radius:20px; padding:5px 14px; font-size:13px; cursor:pointer; user-select:none; transition:.15s; }
+  .chip:hover { border-color:#FF9F43; }
+  .chip.on { background:#FF9F43; border-color:#FF9F43; color:#fff; font-weight:700; }
+  .chip .def { font-size:10px; background:#fff3; border-radius:8px; padding:0 4px; margin-left:3px; }
+  .sliderbox { margin-left:auto; display:flex; align-items:center; gap:10px; font-size:13px; white-space:nowrap; }
+  .sliderbox input[type=range] { width:220px; accent-color:#FF9F43; }
+  .sliderbox .lvlabel { font-weight:800; font-size:15px; color:#FF6B3B; min-width:52px; }
+  main { padding:18px 20px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px; }
+  .card { background:#fff; border-radius:16px; padding:10px; text-align:center; cursor:pointer; box-shadow:0 1px 6px rgba(0,0,0,.07); position:relative; transition:.15s; }
+  .card:hover { transform:translateY(-3px); box-shadow:0 6px 16px rgba(0,0,0,.13); }
+  .pic { width:100%; aspect-ratio:1; border-radius:12px; background:radial-gradient(circle at 50% 40%, #FFF8EF 0%, #F3E8D8 100%); display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  .pic img { width:100%; height:100%; object-fit:contain; }
+  .pic .empty { font-size:44px; opacity:.55; }
+  .pname { font-size:15px; font-weight:800; margin-top:8px; }
+  .ptags { display:flex; gap:4px; justify-content:center; margin-top:5px; flex-wrap:wrap; }
+  .tag { font-size:10px; padding:2px 7px; border-radius:8px; color:#fff; font-weight:700; }
+  .tag.ser { opacity:.92; }
+  .tag.rar-tong{background:var(--rar-tong)} .tag.rar-jing{background:var(--rar-jing)}
+  .tag.rar-shi{background:var(--rar-shi)} .tag.rar-chuan{background:var(--rar-chuan); box-shadow:0 0 6px #FF980088;}
+  .src { position:absolute; top:7px; left:7px; font-size:9px; padding:2px 6px; border-radius:6px; font-weight:800; color:#fff; }
+  .src.placeholder{background:#90A4AE} .src.ai{background:#EC407A} .src.upstream{background:#78909C} .src.planned{background:#CFD8DC;color:#607D8B}
+  .fest { position:absolute; top:7px; right:7px; font-size:10px; }
+  .stagebar { position:absolute; bottom:7px; left:7px; right:7px; height:4px; background:#F0E8DA; border-radius:2px; overflow:hidden; }
+  .stagebar i { display:block; height:100%; background:#FF9F43; border-radius:2px; }
+  .stagecnt { position:absolute; bottom:12px; right:9px; font-size:9px; color:#8D7B6C; font-weight:700; }
+  /* modal */
+  .mwrap { display:none; position:fixed; inset:0; background:rgba(40,30,20,.6); z-index:100; padding:24px; overflow:auto; }
+  .mwrap.on { display:flex; align-items:flex-start; justify-content:center; }
+  .modal { background:#FFFDF9; border-radius:20px; max-width:860px; width:100%; padding:24px; position:relative; }
+  .mclose { position:absolute; top:14px; right:18px; font-size:26px; cursor:pointer; color:#B0A090; }
+  .mhead { display:flex; gap:18px; margin-bottom:16px; }
+  .mbig { width:260px; height:260px; border-radius:18px; background:radial-gradient(circle at 50% 40%, #FFF3E0 0%, #FFE0B2 100%); flex:none; display:flex; align-items:center; justify-content:center; }
+  .mbig img { width:100%; height:100%; object-fit:contain; }
+  .minfo h2 { font-size:22px; margin-bottom:8px; }
+  .minfo .lore { font-size:14px; color:#7A6A5A; background:#FFF4E3; border-radius:10px; padding:10px; margin:10px 0; line-height:1.6; }
+  .meta { font-size:12px; color:#8D7B6C; line-height:1.9; }
+  .stagepanel { border-top:2px dashed #F0E2CE; padding-top:14px; }
+  .stagepanel h3 { font-size:14px; margin-bottom:10px; color:#B07A3F; }
+  .strip { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .sc { text-align:center; cursor:pointer; border-radius:12px; padding:8px 4px; border:2px solid transparent; }
+  .sc:hover { background:#FFF4E3; }
+  .sc.on { border-color:#FF9F43; background:#FFF4E3; }
+  .sc .im { width:100%; aspect-ratio:1; background:#FBF3E6; border-radius:10px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  .sc .im img { width:100%; height:100%; object-fit:contain; }
+  .sc .nm { font-size:11px; font-weight:800; margin-top:5px; color:#5A4A3A; }
+  .sc .st { font-size:9px; color:#A08B74; }
+  .chainline { margin-top:12px; font-size:12px; line-height:2; color:#8D7B6C; background:#FBF3E6; border-radius:10px; padding:10px 12px; }
+  .chainline b { color:#B07A3F; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🐾 ClassAnimal 宠物图鉴 · 审阅版</h1>
+  <div class="stats" id="stats"></div>
+</header>
+<div class="filterbar">
+  <span id="serChips"></span>
+  <span id="rarChips" style="display:contents"></span>
+  <div class="sliderbox">
+    <span>全局等级</span>
+    <input type="range" id="lvSlider" min="1" max="8" value="1" step="1">
+    <span class="lvlabel" id="lvLabel">Lv.1</span>
+  </div>
+</div>
+<main><div class="grid" id="grid"></div></main>
+
+<div class="mwrap" id="mwrap">
+  <div class="modal">
+    <span class="mclose" onclick="closeModal()">×</span>
+    <div class="mhead">
+      <div class="mbig" id="mbig"></div>
+      <div class="minfo">
+        <h2 id="mname"></h2>
+        <div class="ptags" id="mtags"></div>
+        <div class="lore" id="mlore"></div>
+        <div class="meta" id="mmeta"></div>
+      </div>
+    </div>
+    <div class="stagepanel">
+      <h3>🔗 命名进化链（点击查看 8 阶段形态）</h3>
+      <div class="strip" id="mstrip"></div>
+      <div class="chainline" id="mchain"></div>
+    </div>
+  </div>
+</div>
+
+<script src="preview-data.js"></script>
+<script>
+const SER_COLOR = {"蛋仔星球":"var(--ser-danzi)","光之巨人":"var(--ser-guang)","恐龙战队":"var(--ser-long)","萌兽系":"var(--ser-meng)","国潮神兽":"var(--ser-guochao)","仙子魔法":"var(--ser-xian)","节日限定":"var(--ser-jieri)"};
+const SER_EMOJI = {"蛋仔星球":"🥚","光之巨人":"⚡","恐龙战队":"🦖","萌兽系":"🐯","国潮神兽":"🐉","仙子魔法":"🧚","节日限定":"🎊"};
+const RAR_CLASS = {"普通":"rar-tong","精良":"rar-jing","史诗":"rar-shi","传说":"rar-chuan"};
+const PETS = window.PET_PREVIEW || [];
+let fSer = "全部", fRar = "全部", lv = 1, modalPet = null, modalStage = 1;
+
+const ready = PETS.filter(p => p.stagesDone >= 8).length;
+document.getElementById("stats").textContent =
+  `共 ${PETS.length} 只（上游 26 + 新设计 ${PETS.length-26}）· 素材齐全 ${ready} 只 · 7 大系列 · 点击卡片看完整进化链`;
+
+const sers = ["全部","蛋仔星球","光之巨人","恐龙战队","萌兽系","国潮神兽","仙子魔法","节日限定"];
+const sersEl = document.getElementById("serChips");
+sers.forEach(s => {
+  const c = document.createElement("span");
+  c.className = "chip" + (s===fSer?" on":"");
+  c.innerHTML = s==="全部" ? "全部" : SER_EMOJI[s] + " " + s + (s==="蛋仔星球"?'<span class="def">默认</span>':"");
+  c.onclick = () => { fSer = s; render(); };
+  sersEl.appendChild(c);
+});
+const rars = ["全部","普通","精良","史诗","传说"];
+const rarsEl = document.getElementById("rarChips");
+rars.forEach(r => {
+  const c = document.createElement("span");
+  c.className = "chip" + (r==="全部"?" on":"");
+  c.textContent = r==="全部" ? "稀有度:全部" : r;
+  c.dataset.rar = r;
+  c.onclick = () => { fRar = r; render(); };
+  rarsEl.appendChild(c);
+});
+
+document.getElementById("lvSlider").oninput = e => { lv = +e.target.value; document.getElementById("lvLabel").textContent = "Lv."+lv; render(); };
+
+function srcBadge(p){ return p.source==="upstream" ? ["upstream","上游"] : p.source==="ai" ? ["ai","AI"] : p.source==="planned" ? ["planned","规划中"] : ["placeholder","占位"]; }
+
+function render(){
+  // 更新筛选 chip 高亮
+  document.querySelectorAll("#serChips .chip").forEach((c,i)=>c.classList.toggle("on", sers[i]===fSer));
+  document.querySelectorAll("#rarChips .chip").forEach(c=>c.classList.toggle("on", c.dataset.rar===fRar));
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+  PETS.filter(p => (fSer==="全部"||p.series===fSer) && (fRar==="全部"||p.rarity===fRar)).forEach(p => {
+    const has = p.img && p.img[lv-1];
+    const card = document.createElement("div");
+    card.className = "card";
+    const [sc, sl] = srcBadge(p);
+    card.innerHTML =
+      `<span class="src ${sc}">${sl}</span>` +
+      (p.festival ? `<span class="fest">🎊${p.festival.name}</span>` : "") +
+      `<div class="pic">${has ? `<img loading="lazy" src="${has}" alt="${p.name}">` : `<span class="empty">${SER_EMOJI[p.series]}</span>`}</div>` +
+      `<div class="pname">${p.name}</div>` +
+      `<div class="ptags"><span class="tag ser" style="background:${SER_COLOR[p.series]}">${SER_EMOJI[p.series]} ${p.series}</span><span class="tag ${RAR_CLASS[p.rarity]}">${p.rarity}</span></div>` +
+      `<span class="stagecnt">${p.stagesDone}/8 阶段</span><div class="stagebar"><i style="width:${p.stagesDone*12.5}%"></i></div>`;
+    card.onclick = () => openModal(p);
+    grid.appendChild(card);
+  });
+  if (!grid.children.length) grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:60px;color:#B0A090">没有符合条件的宠物</div>';
+}
+
+function openModal(p){
+  modalPet = p; modalStage = lv;
+  document.getElementById("mname").textContent = p.name;
+  document.getElementById("mtags").innerHTML =
+    `<span class="tag ser" style="background:${SER_COLOR[p.series]}">${SER_EMOJI[p.series]} ${p.series}</span>` +
+    `<span class="tag ${RAR_CLASS[p.rarity]}">${p.rarity}</span>` +
+    `<span class="tag" style="background:${p.source==="upstream"?"#78909C":p.source==="ai"?"#EC407A":"#90A4AE"}">${srcBadge(p)[1]}</span>` +
+    (p.festival?`<span class="tag" style="background:var(--ser-jieri)">${p.festival.name} · ${p.festival.term}</span>`:"");
+  document.getElementById("mlore").textContent = "💡 " + p.lore;
+  document.getElementById("mmeta").innerHTML =
+    `ID: ${p.id}<br>` + (p.stagesDone>=8?"素材:8 阶段齐全":"素材:已出 "+p.stagesDone+" 阶段（占位补全中）");
+  renderModal();
+  document.getElementById("mwrap").classList.add("on");
+}
+function renderModal(){
+  const p = modalPet;
+  const big = document.getElementById("mbig");
+  const img = p.img[modalStage-1];
+  big.innerHTML = img ? `<img src="${img}">` : `<span style="font-size:64px">${SER_EMOJI[p.series]}</span>`;
+  const strip = document.getElementById("mstrip");
+  strip.innerHTML = "";
+  p.stageNames.forEach((nm, i) => {
+    const sc = document.createElement("div");
+    sc.className = "sc" + (i+1===modalStage?" on":"");
+    const im = p.img[i];
+    sc.innerHTML = `<div class="im">${im?`<img src="${im}">`:""}</div><div class="nm">${nm}</div><div class="st">${im?("Lv."+(i+1)):("Lv."+(i+1)+" 待出")}</div>`;
+    sc.onclick = () => { modalStage = i+1; renderModal(); };
+    strip.appendChild(sc);
+  });
+  document.getElementById("mchain").innerHTML = "进化链: " + p.stageNames.map((n,i)=> i===0?`<b>${n}</b>`:n).join(" → ");
+}
+function closeModal(){ document.getElementById("mwrap").classList.remove("on"); }
+document.getElementById("mwrap").onclick = e => { if (e.target.id==="mwrap") closeModal(); };
+document.addEventListener("keydown", e => { if (e.key==="Escape") closeModal(); });
+render();
+// 深链支持: ?series=蛋仔星球&lv=5&pet=dazi-mochi（审阅/截图/分享用）
+(function(){
+  const q = new URLSearchParams(location.search);
+  if (q.get("series")) { fSer = q.get("series"); render(); }
+  const lvq = q.get("lv");
+  if (lvq) { lv = Math.min(8, Math.max(1, +lvq)); document.getElementById("lvSlider").value = lv; document.getElementById("lvLabel").textContent = "Lv."+lv; render(); }
+  if (q.get("pet")) {
+    const p = PETS.find(x => x.id === q.get("pet"));
+    if (p) setTimeout(() => openModal(p), 300);
+  }
+})();
+</script>
+</body>
+</html>
