@@ -129,6 +129,9 @@ function profileCamel(row) {
     psychFlag: Number(row.psych_flag) ? 1 : 0,
     parentContact: row.parent_contact ?? null,
     notes: row.notes ?? null,
+    // 老师手填的画像基础字段（AI 只作参考，不得据此扩展推测）
+    personality: row.personality ?? null,
+    oneLiner: row.one_liner ?? null,
     updatedAt: row.updated_at ?? null
   }
 }
@@ -370,7 +373,10 @@ const TEXT_LIMITS = {
   seatNote: 200,
   familyNote: 500,
   parentContact: 60,
-  notes: 1000
+  notes: 1000,
+  // 老师手填、AI 可参考的基础画像（2026-12-07）：性格特点 / 一句话点评
+  personality: 200,
+  oneLiner: 60
 }
 
 // 校验单个字符串字段：非法返回 { bad:true }，合法返回 { value }
@@ -454,6 +460,8 @@ router.put('/profile/:studentId', writeAuthMiddleware, (req, res) => {
       psych_flag: Number(existing?.psych_flag) ? 1 : 0,
       parent_contact: existing?.parent_contact ?? null,
       notes: existing?.notes ?? null,
+      personality: existing?.personality ?? null,
+      one_liner: existing?.one_liner ?? null,
       ...patch
     }
 
@@ -461,8 +469,8 @@ router.put('/profile/:studentId', writeAuthMiddleware, (req, res) => {
     db.prepare(`
       INSERT INTO student_profiles
         (id, student_id, gender, birth_date, nickname, strengths, interests, seat_note,
-         family_note, health_flag, psych_flag, parent_contact, notes, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         family_note, health_flag, psych_flag, parent_contact, notes, personality, one_liner, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(student_id) DO UPDATE SET
         gender = excluded.gender,
         birth_date = excluded.birth_date,
@@ -475,11 +483,14 @@ router.put('/profile/:studentId', writeAuthMiddleware, (req, res) => {
         psych_flag = excluded.psych_flag,
         parent_contact = excluded.parent_contact,
         notes = excluded.notes,
+        personality = excluded.personality,
+        one_liner = excluded.one_liner,
         updated_at = excluded.updated_at
     `).run(
       existing?.id || randomUUID(), student.id, merged.gender, merged.birth_date, merged.nickname,
       merged.strengths, merged.interests, merged.seat_note, merged.family_note,
-      merged.health_flag, merged.psych_flag, merged.parent_contact, merged.notes, now
+      merged.health_flag, merged.psych_flag, merged.parent_contact, merged.notes,
+      merged.personality, merged.one_liner, now
     )
 
     const saved = db.prepare('SELECT * FROM student_profiles WHERE student_id = ?').get(student.id)
@@ -1028,7 +1039,8 @@ const AI_SYSTEM_PROMPT = [
   '2) 禁止与其他学生比较，禁止排名、贴标签；',
   '3) 描述弱项时统一使用"可以尝试"的措辞；',
   '4) 每一句话末尾都必须用 [n] 标注所引用事实的编号；',
-  '5) 不编造不存在的事实，不输出与事实无关的内容。'
+  '5) 不编造不存在的事实，不输出与事实无关的内容。',
+  '6) 可以引用老师填写的性格/点评，但不得据此推测其它性格或家庭情况。'
 ].join('\n')
 
 function aiConfigured() {
@@ -1037,7 +1049,8 @@ function aiConfigured() {
 }
 
 // 收集事实（供本地画像与远端 prompt 共用；绝不包含家庭/健康/心理/生日等敏感字段）
-function collectFacts(student, profile) {
+// 注意：personality / one_liner 是老师手填内容，只作为"引用素材"，不得据此推测其它性格
+export function collectFacts(student, profile) {
   const now = Date.now()
   const d30 = now - 30 * DAY
   const facts = []
@@ -1087,6 +1100,16 @@ function collectFacts(student, profile) {
     )
   }
 
+  // 老师手填的性格特点 / 一句话点评：有值才进事实清单，AI 只能引用、不能扩展推断
+  const personalityText = String(profile?.personality || '').trim()
+  const nPersonality = personalityText
+    ? push(`性格特点（老师填写）：${truncate(personalityText, 120)}`)
+    : null
+  const oneLinerText = String(profile?.one_liner || '').trim()
+  const nOneLiner = oneLinerText
+    ? push(`老师一句话点评：${truncate(oneLinerText, 60)}`)
+    : null
+
   const lastEval = db.prepare(`
     SELECT reason, points, category FROM evaluation_records
     WHERE student_id = ? ORDER BY timestamp DESC LIMIT 1
@@ -1106,7 +1129,7 @@ function collectFacts(student, profile) {
     )
     : null
 
-  return { facts, n1, n2, n3, n4, nLastEval, nLastObs, dimInfo, dimsWithData, strong, weak, strongNames, weakNames, evalAgg, obsCnt, lastEval, lastObs }
+  return { facts, n1, n2, n3, n4, nPersonality, nOneLiner, nLastEval, nLastObs, dimInfo, dimsWithData, strong, weak, strongNames, weakNames, evalAgg, obsCnt, lastEval, lastObs, personalityText, oneLinerText }
 }
 
 function capLength(text, min = 120, max = 200) {
@@ -1154,6 +1177,13 @@ function buildLocalProfile(ctx) {
   if (nLastObs) {
     sentences.push(`最近一条观察是「${truncate(ctx.lastObs.content, 36)}」，可作为后续跟进依据[${nLastObs}]。`)
   }
+  // 老师手填的性格/点评：只做引用，不外推
+  if (ctx.nPersonality) {
+    sentences.push(`老师记录的性格特点是「${truncate(ctx.personalityText, 24)}」[${ctx.nPersonality}]。`)
+  }
+  if (ctx.nOneLiner) {
+    sentences.push(`老师的一句话点评是「${truncate(ctx.oneLinerText, 24)}」[${ctx.nOneLiner}]。`)
+  }
   sentences.push(`整体看该生状态平稳，建议继续保持每周一次的具体记录[${n1}]。`)
   return capLength(sentences.join(''))
 }
@@ -1181,7 +1211,7 @@ async function callRemoteAI(ctx, student) {
     user: `学生编号：S01\n\n可用事实：\n${factLines}\n\n请基于以上事实写一段 120-200 字的学生画像。
 要求：
 1) 每句话末尾用真实编号标注引用，例如 [1] 或 [2]，不要写 [n]；
-2) 不得推测性格、家庭、健康；
+2) 可以引用老师填写的性格/点评（事实里标注了"老师填写"的条目），但不得据此推测其它性格、家庭、健康；
 3) 不与其他同学比较、不排名；
 4) 描述弱项时用"可以尝试"的措辞。`
   })

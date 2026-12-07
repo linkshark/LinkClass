@@ -16,20 +16,27 @@ const mobileNav = ref(false)
 const route = useRoute()
 
 const nav = [
-  { path: '/admin', name: '总览', icon: '📊' },
-  { path: '/admin/students', name: '学生管理', icon: '👥' },
-  { path: '/admin/groups', name: '小组', icon: '🧩' },
-  { path: '/admin/seats', name: '座位', icon: '🪑' },
-  { path: '/admin/duty', name: '值日', icon: '🧹' },
-  { path: '/admin/attendance', name: '考勤请假', icon: '📋' },
-  { path: '/admin/evaluations', name: '评价与规则', icon: '⭐' },
-  { path: '/admin/comments', name: '评语库', icon: '✍️' },
-  { path: '/admin/notes', name: '班级记事', icon: '📔' },
-  { path: '/admin/term', name: '学期归档', icon: '🗄️' },
-  { path: '/admin/reports', name: '报告中心', icon: '📄' },
-  { path: '/admin/gallery', name: '宠物图鉴', icon: '🐾' },
-  { path: '/admin/health', name: '系统健康', icon: '🩺' },
-  { path: '/admin/settings', name: '系统设置', icon: '⚙️' }
+  { path: '/admin', name: '总览', icon: '📊', group: '日常' },
+  { path: '/admin/workbench', name: '今日工作台', icon: '☀️', group: '日常' },
+  { path: '/admin/students', name: '学生管理', icon: '👥', group: '日常' },
+  { path: '/admin/comms', name: '家校沟通', icon: '💬', group: '日常' },
+  { path: '/admin/groups', name: '小组', icon: '🧩', group: '班务' },
+  { path: '/admin/roles', name: '班委职责', icon: '🎖️', group: '班务' },
+  { path: '/admin/seats', name: '座位', icon: '🪑', group: '班务' },
+  { path: '/admin/duty', name: '值日', icon: '🧹', group: '班务' },
+  { path: '/admin/attendance', name: '考勤请假', icon: '📋', group: '班务' },
+  { path: '/admin/rewards', name: '奖励兑换', icon: '🎁', group: '班务' },
+  { path: '/admin/evaluations', name: '评价与规则', icon: '⭐', group: '评价' },
+  { path: '/admin/comments', name: '评语库', icon: '✍️', group: '评价' },
+  { path: '/admin/ai-console', name: 'AI 助手', icon: '🤖', group: '评价' },
+  { path: '/admin/notes', name: '班级记事', icon: '📔', group: '档案' },
+  { path: '/admin/term', name: '学期归档', icon: '🗄️', group: '档案' },
+  { path: '/admin/reports', name: '报告中心', icon: '📄', group: '档案' },
+  { path: '/admin/gallery', name: '宠物图鉴', icon: '🐾', group: '档案' },
+  { path: '/admin/undo', name: '撤销中心', icon: '↩️', group: '系统' },
+  { path: '/admin/teachers', name: '协作者', icon: '🧑‍🏫', group: '系统' },
+  { path: '/admin/health', name: '系统健康', icon: '🩺', group: '系统' },
+  { path: '/admin/settings', name: '系统设置', icon: '⚙️', group: '系统' }
 ]
 
 const activeName = computed(() => {
@@ -92,9 +99,10 @@ watch(isGuest, (guest) => {
           </div>
 
           <nav class="flex-1 py-3">
+            <template v-for="(item, idx) in nav" :key="item.path">
+              <div v-if="idx === 0 || nav[idx - 1].group !== item.group"
+                   class="px-5 pt-3 pb-1 text-[10px] tracking-wider text-slate-500">{{ item.group }}</div>
             <router-link
-              v-for="item in nav"
-              :key="item.path"
               :to="item.path"
               class="flex items-center gap-3 px-5 py-2.5 text-sm transition-colors"
               :class="activeName === item.name
@@ -105,6 +113,7 @@ watch(isGuest, (guest) => {
               <span class="text-base">{{ item.icon }}</span>
               <span class="font-medium">{{ item.name }}</span>
             </router-link>
+            </template>
           </nav>
 
           <div class="px-5 py-4 border-t border-white/10 text-xs">

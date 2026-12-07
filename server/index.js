@@ -30,6 +30,13 @@ import noteRoutes from './routes/notes.js'
 import metricRoutes from './routes/metrics.js'
 import profileRoutes from './routes/profile.js'
 import aiRoutes from './routes/ai.js'
+import undoRoutes from './routes/undo.js'
+import termReportRoutes from './routes/term-report.js'
+import aiToolRoutes from './routes/ai-tools.js'
+import roleRoutes from './routes/roles.js'
+import rewardRoutes from './routes/rewards.js'
+import commRoutes from './routes/comms.js'
+import teacherRoutes from './routes/teachers.js'
 import groupRoutes from './routes/groups.js'
 import seatRoutes from './routes/seats.js'
 import dutyRoutes from './routes/duty.js'
@@ -144,6 +151,13 @@ apiRouter.use('/metrics', metricRoutes)          // 使用行为自检（错误/
 // 学生档案域：路由内部自带 /profile /students /dimensions /warnings /ai 前缀，
 // 直接挂到 api 根下，URL 与设计契约一致（/api/profile/:id、/api/students/:id/timeline …）
 apiRouter.use('/ai', aiRoutes)                 // AI 服务配置/连通性测试
+apiRouter.use('/undo', undoRoutes)             // 撤销中心 / 回收站
+apiRouter.use('/term-report', termReportRoutes) // 期末五维评价表导出
+apiRouter.use('/ai-tools', aiToolRoutes)       // AI 速记 / 批量评语 / 班级问答
+apiRouter.use('/roles', roleRoutes)            // 班委与职责
+apiRouter.use('/rewards', rewardRoutes)        // 奖励兑换
+apiRouter.use('/comms', commRoutes)            // 家校沟通台账
+apiRouter.use('/teachers', teacherRoutes)      // 多教师协同（协作者子账号）
 apiRouter.use('/', profileRoutes)
 apiRouter.use('/groups', groupRoutes)        // 班务层：小组（成员 + 本周积分聚合）
 apiRouter.use('/seats', seatRoutes)          // 班务层：座位表（一表一班）

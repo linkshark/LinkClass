@@ -5,6 +5,7 @@ import { db } from '../db.js'
 import { authMiddleware, writeAuthMiddleware } from '../middleware/auth.js'
 import { calculateLevel } from '../utils/level.js'
 import { deleteStudentCascade } from '../utils/cleanup.js'
+import { recordUndo } from '../utils/undo.js'
 import { broadcast } from '../realtime.js'
 
 const router = Router()
@@ -80,6 +81,9 @@ router.post('/', writeAuthMiddleware, (req, res) => {
   db.prepare('INSERT INTO students (id, class_id, name, student_no, total_points, pet_level, pet_exp, created_at) VALUES (?, ?, ?, ?, 0, 1, 0, ?)')
     .run(id, classId, cleanStudentName, cleanStudentNo || null, now)
 
+  // 撤销中心：记录操作日志（内部吞异常，不影响建学生）
+  recordUndo({ classId, userId: req.userId, actor: req.actorId, action: 'create', entity: 'student', entityId: id, after: { id, name: cleanStudentName, student_no: cleanStudentNo || null } })
+
   // 实时广播：新学生加入
   broadcast('student_added', {
     classId,
@@ -108,6 +112,8 @@ router.put('/:id', writeAuthMiddleware, (req, res) => {
 
   // 实时广播：学生信息更新
   const updated = db.prepare('SELECT * FROM students WHERE id = ?').get(req.params.id)
+  // 撤销中心：改名/改学号可回退到 before 整行
+  recordUndo({ classId: updated.class_id, userId: req.userId, actor: req.actorId, action: 'update', entity: 'student', entityId: req.params.id, before: student, after: updated })
   broadcast('student_updated', { classId: updated.class_id, student: updated })
 
   res.json({ success: true })
@@ -125,6 +131,9 @@ router.delete('/:id', writeAuthMiddleware, (req, res) => {
   if (!student) {
     return res.status(404).json({ error: '学生不存在或无权访问' })
   }
+
+  // 撤销中心：删除前留整行快照（事务外记录，日志失败不影响删除）
+  recordUndo({ classId: student.class_id, userId: req.userId, actor: req.actorId, action: 'delete', entity: 'student', entityId: student.id, before: student })
 
   // 事务级联：badges → evaluation_records → students（task-17：已毕业学生带徽章删除不再 500）
   deleteStudentCascade(req.params.id)

@@ -1,0 +1,20 @@
+{
+  "name": "班级管理平台",
+  "short_name": "班级管理",
+  "description": "游戏化班级管理：积分 + 宠物激励、班务与期末评价",
+  "start_url": "/pet-garden/",
+  "scope": "/pet-garden/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#f59e0b",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/pet-garden/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

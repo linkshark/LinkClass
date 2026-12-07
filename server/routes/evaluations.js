@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { db } from '../db.js'
 import { authMiddleware, writeAuthMiddleware } from '../middleware/auth.js'
 import { calculateLevel } from '../utils/level.js'
+import { recordUndo } from '../utils/undo.js'
 import { broadcast } from '../realtime.js'
 
 const router = Router()
@@ -75,6 +76,9 @@ router.post('/', writeAuthMiddleware, (req, res) => {
     }
   })
   writeScore()
+
+  // 撤销中心：加分/扣分记录（after 存记录 id 与分值，撤销时据此回滚积分/经验）
+  recordUndo({ classId, userId: req.userId, actor: req.actorId, action: 'create', entity: 'evaluation', entityId: id, after: { id, studentId, studentName: student?.name || '', points, reason: cleanReason, category: cleanCategory, totalPointsAfter: student?.total_points ?? 0 } })
 
   // 实时广播（大屏/教师端所有窗口同步动效）
   broadcast('score', {
@@ -260,6 +264,9 @@ router.delete('/latest', writeAuthMiddleware, (req, res) => {
 
   const result = applyRevoke(record, record.id)
 
+  // 撤销中心：撤回评价留完整记录快照（可以从回收站恢复）
+  recordUndo({ classId, userId: req.userId, actor: req.actorId, action: 'delete', entity: 'evaluation', entityId: record.id, before: { ...record, studentName: result.studentName } })
+
   // 实时广播（大屏定向动效）
   broadcast('revoke', {
     recordId: record.id,
@@ -297,6 +304,9 @@ router.delete('/:id', writeAuthMiddleware, (req, res) => {
   }
 
   const result = applyRevoke(record, id)
+
+  // 撤销中心：删除评价留完整记录快照
+  recordUndo({ classId: record.class_id, userId: req.userId, actor: req.actorId, action: 'delete', entity: 'evaluation', entityId: record.id, before: { ...record, studentName: result.studentName } })
 
   // 实时广播
   broadcast('revoke', {

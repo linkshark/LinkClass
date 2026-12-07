@@ -37,6 +37,8 @@ interface FormState {
   healthFlag: boolean
   psychFlag: boolean
   notes: string
+  personality: string
+  oneLiner: string
 }
 
 function pickStr(o: Record<string, any> | null | undefined, keys: string[]): string {
@@ -69,7 +71,9 @@ function fromProfile(p: Record<string, any> | null | undefined): FormState {
     parentContact: pickStr(p, ['parentContact', 'parent_contact']),
     healthFlag: pickFlag(p, ['healthFlag', 'health_flag']),
     psychFlag: pickFlag(p, ['psychFlag', 'psych_flag']),
-    notes: pickStr(p, ['notes'])
+    notes: pickStr(p, ['notes']),
+    personality: pickStr(p, ['personality']),
+    oneLiner: pickStr(p, ['oneLiner', 'one_liner'])
   }
 }
 
@@ -113,7 +117,9 @@ async function save() {
     parentContact: form.value.parentContact || null,
     healthFlag: form.value.healthFlag ? 1 : 0,
     psychFlag: form.value.psychFlag ? 1 : 0,
-    notes: form.value.notes || null
+    notes: form.value.notes || null,
+    personality: form.value.personality || null,
+    oneLiner: form.value.oneLiner || null
   }
   try {
     const res = await api.put('/profile/' + props.studentId, payload)
@@ -170,6 +176,18 @@ async function save() {
               <span class="text-[11px] text-slate-400">兴趣爱好（因材施教素材）</span>
               <textarea v-model="form.interests" rows="2" maxlength="300" placeholder="例：喜欢画画、折纸、恐龙"
                         class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
+            </label>
+            <label class="block sm:col-span-2">
+              <span class="text-[11px] text-slate-400">性格特点（老师手填，最多 200 字，AI 画像会参考）</span>
+              <textarea v-model="form.personality" rows="2" maxlength="200"
+                        placeholder="例：开朗、愿意帮同学，但注意力和耐心还需要练习"
+                        class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
+              <span class="text-[10px] text-slate-300">AI 只会引用这句话，不会据此推测其它性格或家庭情况</span>
+            </label>
+            <label class="block sm:col-span-2">
+              <span class="text-[11px] text-slate-400">一句话点评（最多 60 字，会显示在学生全息视图头部）</span>
+              <input v-model="form.oneLiner" maxlength="60" placeholder="例：热心的小管家"
+                     class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             </label>
             <label class="block sm:col-span-2">
               <span class="text-[11px] text-slate-400">座位 / 视力 / 听力等安排备注</span>

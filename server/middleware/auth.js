@@ -29,7 +29,13 @@ export function writeAuthMiddleware(req, res, next) {
     return res.status(401).json({ error: '未登录或登录已过期' })
   }
 
+  // 只读协作者：能看能导出，不能改
+  if (payload.role === 'viewer' && WRITE_METHODS.has(req.method)) {
+    return res.status(403).json({ error: 'viewer_readonly', message: '协作账号为只读权限' })
+  }
   req.userId = payload.userId
+  req.actorId = payload.actorId || payload.userId
+  req.role = payload.role || 'owner'
   next()
 }
 
@@ -42,6 +48,8 @@ export function authMiddleware(req, res, next) {
   }
 
   req.userId = payload.userId
+  req.actorId = payload.actorId || payload.userId
+  req.role = payload.role || 'owner'
   next()
 }
 

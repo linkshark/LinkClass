@@ -76,7 +76,17 @@ router.post('/login', (req, res) => {
   const user = db.prepare('SELECT id, username, password_hash, is_guest FROM users WHERE username = ?').get(username)
 
   if (!user) {
-    return res.status(401).json({ error: '用户名或密码错误' })
+    // 子账号（协作者）：登录后映射到主账号，令牌里带上操作人与角色
+    const sub = db.prepare('SELECT * FROM sub_accounts WHERE username = ?').get(username)
+    if (!sub || !verifyPassword(password, sub.password_hash)) {
+      return res.status(401).json({ error: '用户名或密码错误' })
+    }
+    const token = generateToken(sub.parent_user_id, sub.id, sub.role || 'editor')
+    return res.json({
+      success: true,
+      token,
+      user: { id: sub.parent_user_id, username: sub.username, isGuest: false, actorName: sub.display_name || sub.username, role: sub.role || 'editor' }
+    })
   }
 
   if (!verifyPassword(password, user.password_hash)) {

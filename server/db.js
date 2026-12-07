@@ -191,6 +191,102 @@ export function initDb() {
     );
     CREATE INDEX IF NOT EXISTS idx_ai_student ON ai_reports(student_id, created_at);
 
+    -- ===== 2026-12-07 平台化：撤销中心 / 沟通台账 / 奖励兑换 / 班委职责 / AI 任务 =====
+
+    -- 操作日志（撤销中心 + 回收站）
+    CREATE TABLE IF NOT EXISTS undo_log (
+      id TEXT PRIMARY KEY,
+      class_id TEXT,
+      user_id TEXT,
+      actor TEXT,                -- 操作人（子账号时记录实际老师）
+      action TEXT NOT NULL,      -- create|update|delete|score|clear|import|restore
+      entity TEXT NOT NULL,      -- student|class|evaluation|observation|comms|reward|position
+      entity_id TEXT,
+      before_json TEXT,
+      after_json TEXT,
+      created_at INTEGER,
+      undone INTEGER DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_undo_class ON undo_log(class_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_undo_entity ON undo_log(entity, entity_id);
+
+    -- 家校沟通台账
+    CREATE TABLE IF NOT EXISTS comms (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      student_id TEXT,
+      channel TEXT NOT NULL,     -- wechat|phone|meeting|visit|note
+      topic TEXT NOT NULL,
+      summary TEXT,
+      follow_up TEXT,
+      next_at INTEGER,
+      status TEXT DEFAULT 'open',-- open|done
+      created_at INTEGER,
+      updated_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_comms_class ON comms(class_id, created_at);
+
+    -- 奖励兑换商城
+    CREATE TABLE IF NOT EXISTS rewards (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      cost INTEGER NOT NULL DEFAULT 10,
+      stock INTEGER DEFAULT -1,   -- -1 不限
+      enabled INTEGER DEFAULT 1,
+      description TEXT,
+      icon TEXT,
+      created_at INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS redemptions (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      student_id TEXT NOT NULL,
+      reward_id TEXT NOT NULL,
+      cost INTEGER NOT NULL,
+      status TEXT DEFAULT 'pending', -- pending|done|revoked
+      note TEXT,
+      created_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_redeem_class ON redemptions(class_id, created_at);
+
+    -- 班委 / 职责（一个学生可多个岗位）
+    CREATE TABLE IF NOT EXISTS student_positions (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      student_id TEXT NOT NULL,
+      position TEXT NOT NULL,     -- 班长/学习委员/组长…
+      duty TEXT,                  -- 具体职责说明
+      start_date TEXT,
+      end_date TEXT,
+      created_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_pos_student ON student_positions(student_id);
+    CREATE INDEX IF NOT EXISTS idx_pos_class ON student_positions(class_id);
+
+    -- 子账号（多教师协同）：登录后映射到主账号，权责分离
+    CREATE TABLE IF NOT EXISTS sub_accounts (
+      id TEXT PRIMARY KEY,
+      parent_user_id TEXT NOT NULL,
+      username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      display_name TEXT,
+      role TEXT DEFAULT 'editor',  -- editor|viewer
+      created_at INTEGER
+    );
+
+    -- AI 批量任务（评语/速记结果暂存）
+    CREATE TABLE IF NOT EXISTS ai_jobs (
+      id TEXT PRIMARY KEY,
+      class_id TEXT,
+      kind TEXT NOT NULL,          -- comments|nl_capture
+      status TEXT DEFAULT 'pending',
+      payload_json TEXT,
+      result_json TEXT,
+      created_at INTEGER,
+      updated_at INTEGER
+    );
+
     -- 配置表（key-value，存等级配置等）
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
@@ -313,6 +409,14 @@ export function initDb() {
         db.prepare('UPDATE evaluation_rules SET user_id = ? WHERE is_custom = 1 AND user_id IS NULL').run(guest.id)
       }
     } catch { /* 忽略 */ }
+  }
+
+  // 学生画像扩展字段（2026-12-07）：性格特点 / 一句话点评，老师手填，AI 分析与全息视图会参考
+  if (!hasColumn('student_profiles', 'personality')) {
+    db.exec('ALTER TABLE student_profiles ADD COLUMN personality TEXT')
+  }
+  if (!hasColumn('student_profiles', 'one_liner')) {
+    db.exec('ALTER TABLE student_profiles ADD COLUMN one_liner TEXT')
   }
 
   // 演示/测试学生标记：用字段隔离，取代前端硬编码 /^测试/ 过滤

@@ -83,6 +83,27 @@ async function batchLinks() {
   toast.success(`已生成 ${ok} 份周报链接（点各行的「复制」发给家长）`)
 }
 
+// 期末五维评价表（政策五维 + 评语 + 考勤 + 岗位）
+const termReportBusy = ref(false)
+async function exportTermReport() {
+  if (!currentClassId.value) return
+  termReportBusy.value = true
+  try {
+    const res = await api.get(`/term-report/${currentClassId.value}/export.csv`, { responseType: 'blob' })
+    const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `期末五维评价表-${currentClass.value?.name || '班级'}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success('评价表已导出，可直接用 Excel 打开')
+  } catch (e) {
+    toast.error('导出失败')
+  } finally {
+    termReportBusy.value = false
+  }
+}
+
 function makeCert(stu: any, title: string, reason: string) {
   downloadCertificate({
     name: stu.name,
@@ -131,6 +152,18 @@ function makeCert(stu: any, title: string, reason: string) {
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- 期末五维评价表 -->
+      <div class="bg-white rounded-2xl p-5 shadow-sm">
+        <h2 class="font-bold mb-1">期末五维评价表</h2>
+        <p class="text-xs text-slate-400 mb-3">
+          按《义务教育质量评价指南》的品德/学业/身心/审美/劳动生成全班表格，含积分、考勤、期末评语与班委岗位，Excel 直接打开。
+        </p>
+        <button @click="exportTermReport" :disabled="termReportBusy"
+                class="px-4 py-2 rounded-lg text-sm bg-indigo-500 text-white disabled:opacity-40">
+          {{ termReportBusy ? '生成中…' : '导出 CSV（全班）' }}
+        </button>
       </div>
 
       <!-- 家长周报链接 -->

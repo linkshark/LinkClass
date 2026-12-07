@@ -6,6 +6,7 @@ import { db } from '../db.js'
 import { authMiddleware, writeAuthMiddleware } from '../middleware/auth.js'
 import { broadcast } from '../realtime.js'
 import { deleteClassCascade } from '../utils/cleanup.js'
+import { recordUndo } from '../utils/undo.js'
 
 const router = Router()
 
@@ -105,6 +106,8 @@ router.delete('/:id/students', writeAuthMiddleware, (req, res) => {
     }
 
     // ② 事务清理（顺序照顾 FK：share_links → badges → records → students）
+    // 撤销中心：清点要在清理前取，否则记录已被事务删空
+    const undoRecords = db.prepare('SELECT * FROM evaluation_records WHERE class_id = ?').all(cls.id)
     const run = db.transaction(() => {
       db.prepare('DELETE FROM share_links WHERE class_id = ?').run(cls.id)
       db.prepare('DELETE FROM share_links WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)').run(cls.id)
@@ -113,6 +116,9 @@ router.delete('/:id/students', writeAuthMiddleware, (req, res) => {
       db.prepare('DELETE FROM students WHERE class_id = ?').run(cls.id)
     })
     run()
+
+    // 撤销中心：清空可整体回退（before 存学生整行快照）
+    recordUndo({ classId: cls.id, userId: req.userId, actor: req.actorId, action: 'clear', entity: 'class', entityId: cls.id, before: { classId: cls.id, className: cls.name, studentCount: stu.length, students: stu, records: undoRecords } })
 
     broadcast('students_changed', { classId: cls.id, reason: 'clear' })
     res.json({ success: true, cleared: stu.length, snapshot: basename(snapshotPath) })
@@ -133,8 +139,17 @@ router.delete('/:id', writeAuthMiddleware, (req, res) => {
     return res.status(403).json({ error: '无权删除' })
   }
 
+  // 撤销中心：级联删除前先取快照（班级行 + 学生整行 + 评价记录），删完再写日志。
+  // 注意顺序：cleanup.js 的 deleteClassCascade 里有 DELETE FROM undo_log WHERE class_id = ?，
+  // 若先写日志会被级联一并清掉，回收站里就永远救不回被删的班。
+  const undoClassRow = db.prepare('SELECT * FROM classes WHERE id = ?').get(req.params.id)
+  const undoStudents = db.prepare('SELECT * FROM students WHERE class_id = ?').all(req.params.id)
+  const undoRecords = db.prepare('SELECT * FROM evaluation_records WHERE class_id = ?').all(req.params.id)
+
   // 事务级联：badges → evaluation_records → students → classes（task-17）
   deleteClassCascade(req.params.id)
+
+  recordUndo({ classId: req.params.id, userId: req.userId, actor: req.actorId, action: 'delete', entity: 'class', entityId: req.params.id, before: { class: undoClassRow, studentCount: undoStudents.length, students: undoStudents, records: undoRecords } })
 
   // 实时广播：班级删除
   broadcast('class_removed', { classId: req.params.id })

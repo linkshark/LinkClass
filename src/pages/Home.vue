@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { getPetType, getLevelProgress, calculateLevel, getPetLevelImage, getPetLevel1Image, getStageName, SERIES_LIST } from '@/data/pets'
 import StudentCard, { type CardFx } from '@/components/StudentCard.vue'
+import MobileQuickBar from '@/components/MobileQuickBar.vue'
 import SeatBoard from '@/components/SeatBoard.vue'
 import GroupBoard from '@/components/GroupBoard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -1589,6 +1590,80 @@ onMounted(async () => {
     })
   }
 })
+
+// ===================== 手机端（<768px）：一屏加分布局 =====================
+// 只追加、不改动上面的任何现有函数：宽屏走原卡片/座位/小组逻辑，窄屏才用这里的状态。
+const isNarrow = ref(false)
+function syncNarrow() {
+  isNarrow.value = typeof window !== 'undefined' && window.innerWidth < 768
+}
+syncNarrow()
+onMounted(() => {
+  syncNarrow()
+  window.addEventListener('resize', syncNarrow)
+})
+onUnmounted(() => {
+  window.removeEventListener('resize', syncNarrow)
+})
+
+// 窄屏「更多」菜单
+const mobileMore = ref(false)
+
+// 最近交互过的学生 id（底部快捷条优先展示，不足 8 个用名单补足）
+const mobileRecentIds = ref<string[]>([])
+function rememberRecentStudent(id: string) {
+  if (!id) return
+  const next = [id]
+  for (let i = 0; i < mobileRecentIds.value.length && next.length < 8; i++) {
+    const item = mobileRecentIds.value[i]
+    if (item !== id) next.push(item)
+  }
+  mobileRecentIds.value = next
+}
+const mobileRecentStudents = computed(() => {
+  const map: Record<string, Student> = {}
+  const all: Student[] = students.value
+  for (let i = 0; i < all.length; i++) map[all[i].id] = all[i]
+  const out: Student[] = []
+  for (let i = 0; i < mobileRecentIds.value.length; i++) {
+    const hit = map[mobileRecentIds.value[i]]
+    if (hit && out.indexOf(hit) < 0) out.push(hit)
+  }
+  for (let i = 0; i < all.length && out.length < 8; i++) {
+    if (out.indexOf(all[i]) < 0) out.push(all[i])
+  }
+  return out.slice(0, 8)
+})
+
+// 窄屏点学生：复用详情面板（未领养宠物时仍走原确认流程）
+// 入参用快捷条的最小学生形状，运行时拿到的就是完整 Student（这里只做类型收窄）
+interface QuickStudentLike {
+  id: string
+  name: string
+  total_points: number
+  student_no?: string | null
+}
+function mobileOpenDetail(student: QuickStudentLike) {
+  rememberRecentStudent(student.id)
+  openDetailPanel(student as Student)
+}
+
+// 窄屏一屏加分：复用 quickAdd（优先套用同分值的内置规则，没有就按快捷加分记）
+function mobileQuickAward(student: Student, points: number) {
+  rememberRecentStudent(student.id)
+  let rule: Rule | null = null
+  for (let i = 0; i < rules.value.length; i++) {
+    const r = rules.value[i]
+    if (r.points === points && r.points > 0) { rule = r; break }
+  }
+  if (!rule) rule = { id: 'quick-' + points, name: '快捷加分', points: points, category: '行为' }
+  quickAdd(student, rule)
+}
+
+// MobileQuickBar 事件：{ student, points }
+function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
+  mobileQuickAward(payload.student as Student, payload.points)
+}
 </script>
 
 <template>
@@ -1634,7 +1709,7 @@ onMounted(async () => {
       <div class="flex items-center gap-3 shrink-0">
         <h1 class="text-xl font-bold text-white drop-shadow-lg flex items-center gap-2 shrink-0 whitespace-nowrap">
           <span class="text-2xl animate-bounce-slow">🐾</span>
-          <span class="text-white drop-shadow">班级管理平台</span>
+          <span class="text-white drop-shadow" :class="isNarrow ? 'hidden' : ''">班级管理平台</span>
         </h1>
         <select 
           v-if="classes.length > 0"
@@ -1646,7 +1721,7 @@ onMounted(async () => {
             {{ cls.name }}
           </option>
         </select>
-        <span class="text-sm text-white/90 font-medium bg-white/20 px-3 py-1 rounded-full">
+        <span class="text-sm text-white/90 font-medium bg-white/20 px-3 py-1 rounded-full" :class="isNarrow ? 'hidden' : ''">
           {{ students.length }} 人
         </span>
         <!-- 实时连接状态：WS 掉线/连接中提示（校园网波动可见） -->
@@ -1660,6 +1735,8 @@ onMounted(async () => {
       
       <!-- Right -->
       <div class="flex flex-wrap items-center justify-end gap-1.5">
+        <!-- 宽屏工具栏（窄屏折叠为 视图切换 + 搜索 + 更多，见下方） -->
+        <div v-if="!isNarrow" class="contents">
         <!-- 视图切换：卡片 / 座位 / 小组（批量模式下隐藏） -->
         <div
           v-if="!batchMode && currentClass"
@@ -1888,6 +1965,63 @@ onMounted(async () => {
             </div>
           </Transition>
         </div>
+        </div>
+        <!-- 窄屏工具栏：视图切换 + 搜索 + 更多 -->
+        <div v-if="isNarrow" class="flex items-center gap-1 min-w-0">
+          <div
+            v-if="!batchMode && currentClass"
+            class="flex items-center gap-0.5 bg-white/95 rounded-lg p-0.5 shadow-md"
+          >
+            <button
+              v-for="tab in viewTabs"
+              :key="'m-' + tab.key"
+              @click="switchView(tab.key)"
+              class="px-2 py-1 rounded text-xs font-medium transition-all"
+              :class="activeView === tab.key ? 'bg-gradient-to-r from-orange-400 to-pink-500 text-white shadow' : 'text-gray-600'"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="🔍 搜索"
+            class="border-0 rounded-lg px-2 py-1.5 text-sm w-20 bg-white/95 shadow-md focus:outline-none focus:ring-2 focus:ring-white/50"
+          />
+          <div class="relative">
+            <button
+              @click="mobileMore = !mobileMore"
+              class="px-2.5 py-1.5 rounded-lg text-sm bg-white/95 shadow-md font-bold leading-none"
+              title="更多功能"
+            >⋯</button>
+            <div v-if="mobileMore" @click="mobileMore = false" class="fixed inset-0 z-40"></div>
+            <Transition name="dropdown">
+              <div v-if="mobileMore" class="absolute right-0 top-full mt-1.5 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 w-48 z-50 overflow-hidden max-h-[70vh] overflow-y-auto">
+                <button @click="mobileMore = false; openCoverage()" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">🔍 覆盖度体检</button>
+                <button @click="mobileMore = false; openPicker()" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">🎲 随机点名</button>
+                <button @click="mobileMore = false; showTimer = true" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">⏱ 课堂计时</button>
+                <button @click="mobileMore = false; showAttendance = true" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">📋 今日考勤</button>
+                <button @click="mobileMore = false; showLeaderboard = true" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">🏆 积分排行</button>
+                <button @click="mobileMore = false; openFeed()" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">📰 今日动态</button>
+                <button @click="mobileMore = false; showGroups = true; makeGroups()" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">🎯 随机分组</button>
+                <button @click="mobileMore = false; openHonor()" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">🏅 本周光荣榜</button>
+                <hr class="my-1 border-gray-100">
+                <button @click="mobileMore = false; startBatchMode()" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">✅ 批量加分</button>
+                <button @click="mobileMore = false; loadEvaluationRecords(); showRecordsModal = true" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">📋 评价记录</button>
+                <button @click="mobileMore = false; showRulesModal = true" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">⚙️ 评价规则</button>
+                <hr class="my-1 border-gray-100">
+                <button v-if="currentClass" @click="mobileMore = false; showStudentModal = true" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">➕ 添加学生</button>
+                <button v-if="currentClass" @click="mobileMore = false; openImportModal()" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">📥 导入名单</button>
+                <button v-if="currentClass" @click="mobileMore = false; clearClassStudents()" class="w-full text-left px-3 py-2 text-sm text-amber-600 hover:bg-amber-50">🧹 清空学生</button>
+                <button v-if="currentClass" @click="mobileMore = false; deleteClass(currentClass.id)" class="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-50">🗑️ 删除班级</button>
+                <button @click="mobileMore = false; exportBackup()" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">💾 备份导出</button>
+                <router-link to="/admin" class="block px-3 py-2 text-sm hover:bg-orange-50" @click="mobileMore = false">⚙️ 教师后台</router-link>
+                <button v-if="isGuest" @click="mobileMore = false; authModalMode = 'login'; showAuthModal = true" class="w-full text-left px-3 py-2 text-sm hover:bg-orange-50">🔑 登录 / 注册</button>
+                <button v-else @click="mobileMore = false; logout(); loadClasses(); toast.success('已退出登录')" class="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-50">🚪 退出登录</button>
+              </div>
+            </Transition>
+          </div>
+        </div>
       </div>
     </header>
     
@@ -1931,6 +2065,47 @@ onMounted(async () => {
             >
               📥 批量导入
             </button>
+          </div>
+        </div>
+
+        <!-- 手机端紧凑列表：姓名 + 积分 + 两个大按钮（一屏加分），宽屏不渲染 -->
+        <div v-else-if="activeView === 'cards' && isNarrow" key="students-mobile" class="space-y-2.5 pb-48">
+          <div
+            v-for="student in filteredStudents"
+            :key="'m-' + student.id"
+            class="flex items-center gap-2.5 bg-white rounded-2xl px-3 py-2.5 shadow-sm border border-gray-100"
+            :class="[
+              batchMode && selectedStudents.has(student.id) ? 'ring-2 ring-orange-400' : '',
+              showDeleteStudentMode && deleteStudentList.includes(student.id) ? 'ring-2 ring-red-400' : ''
+            ]"
+          >
+            <button
+              type="button"
+              class="flex-1 min-w-0 text-left py-1 active:opacity-70"
+              @click="
+                batchMode ? toggleStudentSelect(student.id) :
+                showDeleteStudentMode ? toggleDeleteStudent(student.id) :
+                mobileOpenDetail(student)
+              "
+            >
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-gray-800 truncate">{{ student.name }}</span>
+                <span class="shrink-0 text-xs font-black text-orange-600 bg-orange-50 rounded-full px-2 py-0.5">⭐ {{ student.total_points }}</span>
+              </div>
+              <div class="text-[11px] text-gray-400 mt-0.5 truncate">
+                Lv.{{ getDisplayLevel(student) }}<span v-if="student.student_no"> · 学号 {{ student.student_no }}</span>
+              </div>
+            </button>
+            <button
+              type="button"
+              class="shrink-0 w-12 h-12 rounded-xl bg-gradient-to-br from-green-400 to-emerald-500 text-white text-xl font-black shadow active:scale-95 transition-transform"
+              @click="mobileQuickAward(student, 1)"
+            >+1</button>
+            <button
+              type="button"
+              class="shrink-0 w-12 h-12 rounded-xl bg-gradient-to-br from-orange-400 to-rose-500 text-white text-xl font-black shadow active:scale-95 transition-transform"
+              @click="mobileQuickAward(student, 2)"
+            >+2</button>
           </div>
         </div>
 
@@ -2952,6 +3127,15 @@ onMounted(async () => {
       </div>
     </Transition>
     
+    <!-- 手机端底部快捷加分条：最近 8 名学生 + 搜索 + 一屏 +1/+2（复用现有 quickAdd / openDetailPanel） -->
+    <MobileQuickBar
+      v-if="isNarrow && isLoaded && activeView === 'cards' && students.length > 0"
+      :recent="mobileRecentStudents"
+      :all="students"
+      @pick="mobileOpenDetail"
+      @quick="onMobileQuick"
+    />
+
     <!-- 确认对话框 -->
     <ConfirmDialog
       :show="confirmDialog.show"

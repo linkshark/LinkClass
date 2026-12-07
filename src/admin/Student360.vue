@@ -131,6 +131,10 @@ const badgeCount = computed(() => {
 })
 const petImg = computed(() => (petType.value ? getPetLevelImage(petType.value, petLevel.value) : ''))
 
+// 老师手填的画像基础字段（有才显示）
+const personality = computed(() => pickStr(profile.value, ['personality']))
+const oneLiner = computed(() => pickStr(profile.value, ['oneLiner', 'one_liner']))
+
 function filledOf(v: any): number | null {
   if (v === null || v === undefined) return null
   if (typeof v === 'number') return v
@@ -818,6 +822,14 @@ watch(studentId, () => {
               <span class="text-slate-700">积分 <b class="text-indigo-600">{{ totalPoints }}</b></span>
               <span class="text-slate-700">徽章 <b class="text-amber-600">{{ badgeCount }}</b></span>
               <span class="text-slate-400 text-xs">{{ profile && (profile.nickname || profile.strengths) ? (profile.nickname ? '“' + profile.nickname + '”' : '') : '' }}</span>
+            </div>
+
+            <!-- 老师手填：一句话点评 + 性格特点（有才显示） -->
+            <div v-if="oneLiner || personality" class="mt-2 space-y-0.5">
+              <p v-if="oneLiner" class="text-sm font-semibold text-indigo-600">“{{ oneLiner }}”</p>
+              <p v-if="personality" class="text-[11px] text-slate-500 leading-relaxed">
+                <span class="text-slate-400">性格特点：</span>{{ personality }}
+              </p>
             </div>
 
             <!-- 档案完整度 -->

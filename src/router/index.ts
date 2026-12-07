@@ -3,22 +3,6 @@ import Home from '@/pages/Home.vue'
 import PetPreview from '@/pages/PetPreview.vue'
 import Report from '@/pages/Report.vue'
 // 教师后台（与教室大屏独立）
-import AdminShell from '@/admin/AdminShell.vue'
-import AdminDashboard from '@/admin/AdminDashboard.vue'
-import AdminStudents from '@/admin/AdminStudents.vue'
-import AdminGroups from '@/admin/AdminGroups.vue'
-import AdminSeats from '@/admin/AdminSeats.vue'
-import AdminDuty from '@/admin/AdminDuty.vue'
-import AdminEvaluations from '@/admin/AdminEvaluations.vue'
-import AdminReports from '@/admin/AdminReports.vue'
-import AdminGallery from '@/admin/AdminGallery.vue'
-import AdminSettings from '@/admin/AdminSettings.vue'
-import AdminAttendance from '@/admin/AdminAttendance.vue'
-import AdminComments from '@/admin/AdminComments.vue'
-import AdminTerm from '@/admin/AdminTerm.vue'
-import AdminNotes from '@/admin/AdminNotes.vue'
-import AdminHealth from '@/admin/AdminHealth.vue'
-import Student360 from '@/admin/Student360.vue'
 
 const router = createRouter({
   history: createWebHistory('/pet-garden/'),
@@ -30,23 +14,30 @@ const router = createRouter({
     // 教师后台：总览/学生/评价/报告/图鉴/设置
     {
       path: '/admin',
-      component: AdminShell,
+      component: () => import('@/admin/AdminShell.vue'),
       children: [
-        { path: '', name: 'admin-dashboard', component: AdminDashboard },
-        { path: 'students', name: 'admin-students', component: AdminStudents },
-        { path: 'students/:studentId', name: 'admin-student-360', component: Student360 },
-        { path: 'groups', name: 'admin-groups', component: AdminGroups },
-        { path: 'seats', name: 'admin-seats', component: AdminSeats },
-        { path: 'duty', name: 'admin-duty', component: AdminDuty },
-        { path: 'evaluations', name: 'admin-evaluations', component: AdminEvaluations },
-        { path: 'reports', name: 'admin-reports', component: AdminReports },
-        { path: 'attendance', name: 'admin-attendance', component: AdminAttendance },
-        { path: 'comments', name: 'admin-comments', component: AdminComments },
-        { path: 'term', name: 'admin-term', component: AdminTerm },
-        { path: 'notes', name: 'admin-notes', component: AdminNotes },
-        { path: 'gallery', name: 'admin-gallery', component: AdminGallery },
-        { path: 'health', name: 'admin-health', component: AdminHealth },
-        { path: 'settings', name: 'admin-settings', component: AdminSettings }
+        { path: '', name: 'admin-dashboard', component: () => import('@/admin/AdminDashboard.vue') },
+        { path: 'workbench', name: 'admin-workbench', component: () => import('@/admin/AdminWorkbench.vue') },
+        { path: 'students', name: 'admin-students', component: () => import('@/admin/AdminStudents.vue') },
+        { path: 'roles', name: 'admin-roles', component: () => import('@/admin/AdminRoles.vue') },
+        { path: 'rewards', name: 'admin-rewards', component: () => import('@/admin/AdminRewards.vue') },
+        { path: 'comms', name: 'admin-comms', component: () => import('@/admin/AdminComms.vue') },
+        { path: 'ai-console', name: 'admin-ai-console', component: () => import('@/admin/AdminAiConsole.vue') },
+        { path: 'undo', name: 'admin-undo', component: () => import('@/admin/AdminUndo.vue') },
+        { path: 'teachers', name: 'admin-teachers', component: () => import('@/admin/AdminTeachers.vue') },
+        { path: 'students/:studentId', name: 'admin-student-360', component: () => import('@/admin/Student360.vue') },
+        { path: 'groups', name: 'admin-groups', component: () => import('@/admin/AdminGroups.vue') },
+        { path: 'seats', name: 'admin-seats', component: () => import('@/admin/AdminSeats.vue') },
+        { path: 'duty', name: 'admin-duty', component: () => import('@/admin/AdminDuty.vue') },
+        { path: 'evaluations', name: 'admin-evaluations', component: () => import('@/admin/AdminEvaluations.vue') },
+        { path: 'reports', name: 'admin-reports', component: () => import('@/admin/AdminReports.vue') },
+        { path: 'attendance', name: 'admin-attendance', component: () => import('@/admin/AdminAttendance.vue') },
+        { path: 'comments', name: 'admin-comments', component: () => import('@/admin/AdminComments.vue') },
+        { path: 'term', name: 'admin-term', component: () => import('@/admin/AdminTerm.vue') },
+        { path: 'notes', name: 'admin-notes', component: () => import('@/admin/AdminNotes.vue') },
+        { path: 'gallery', name: 'admin-gallery', component: () => import('@/admin/AdminGallery.vue') },
+        { path: 'health', name: 'admin-health', component: () => import('@/admin/AdminHealth.vue') },
+        { path: 'settings', name: 'admin-settings', component: () => import('@/admin/AdminSettings.vue') }
       ]
     }
   ]
