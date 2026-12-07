@@ -1176,9 +1176,14 @@ async function callRemoteAI(ctx, student) {
   const result = await chatCompletion({
     cfg: conf,
     temperature: 0.4,
-    maxTokens: 800,
+    maxTokens: 1600,
     system: AI_SYSTEM_PROMPT,
-    user: `学生编号：S01\n\n可用事实：\n${factLines}\n\n请基于以上事实写一段 120-200 字的学生画像，每句末尾标注 [n]，不得推测性格、家庭、健康，不与他人比较，弱项用"可以尝试"。`
+    user: `学生编号：S01\n\n可用事实：\n${factLines}\n\n请基于以上事实写一段 120-200 字的学生画像。
+要求：
+1) 每句话末尾用真实编号标注引用，例如 [1] 或 [2]，不要写 [n]；
+2) 不得推测性格、家庭、健康；
+3) 不与其他同学比较、不排名；
+4) 描述弱项时用"可以尝试"的措辞。`
   })
 
   if (!result.ok) {
@@ -1186,7 +1191,19 @@ async function callRemoteAI(ctx, student) {
     err.aiReason = result.reason
     throw err
   }
-  return { content: capLength(result.content, 120, 600), model: result.model }
+
+  // 把脱敏编号映射回真名；顺手清理模型偶尔写出的字面量 [n]
+  let text = String(result.content || '')
+  text = text.replace(/\[n\]/gi, '')
+  if (name) text = text.split('S01').join(name)
+
+  return {
+    content: capLength(text.trim(), 120, 600),
+    model: result.model,
+    notice: result.notice || null,
+    fallbackFrom: result.fallbackFrom || null,
+    facts: ctx.facts
+  }
 }
 
 router.post('/students/:studentId/ai/profile', writeAuthMiddleware, async (req, res) => {
@@ -1367,7 +1384,10 @@ router.post('/ai/suggestions/:id/accept', writeAuthMiddleware, (req, res) => {
     if (!student) return res.status(404).json({ error: '学生不存在或无权访问' })
 
     const body = req.body || {}
-    const dimension = DIMS.includes(body.dimension) ? body.dimension : parsed.dimension
+    // 维度以建议 ID 为准（防止前端传错把跟进记到别的维度），body 仅在 ID 解析不出时兜底
+    const dimension = parsed.dimension && DIMS.includes(parsed.dimension)
+      ? parsed.dimension
+      : (DIMS.includes(body.dimension) ? body.dimension : '')
     if (!DIMS.includes(dimension)) {
       return res.status(400).json({ error: '维度必须是品德/学习/体质/审美/劳动之一' })
     }

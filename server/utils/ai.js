@@ -16,8 +16,9 @@ export const PRESETS = [
     id: 'zhipu',
     name: '智谱 GLM（推荐·永久免费）',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    model: 'glm-4-flash',
-    note: '国内直连、免绑卡；GLM-4-Flash / GLM-4.7-Flash 官方标价免费，限流 30 并发',
+    model: 'glm-4.7-flash',
+    fallbackModel: 'glm-4-flash',
+    note: '国内直连、免绑卡；GLM-4.7-Flash（最新免费、200K 上下文）/ GLM-4-Flash 都免费，限流 30 并发。若 4.7 提示访问量大，可换 glm-4-flash',
     signup: 'https://open.bigmodel.cn/',
     free: true
   },
@@ -101,6 +102,7 @@ export function resolveAIConfig() {
   const dbKey = readSetting(KEYS.api_key).trim()
   const dbModel = readSetting(KEYS.model).trim()
   const dbProvider = readSetting(KEYS.provider).trim()
+  const dbFallback = readSetting('ai_model_fallback').trim()
 
   if (envReady) {
     return {
@@ -108,7 +110,8 @@ export function resolveAIConfig() {
       source: 'env',
       baseUrl: envBase.replace(/\/+$/, ''),
       apiKey: envKey,
-      model: envModel || 'glm-4-flash',
+      model: envModel || 'glm-4.7-flash',
+      fallbackModel: process.env.AI_MODEL_FALLBACK || 'glm-4-flash',
       provider: 'env'
     }
   }
@@ -118,11 +121,13 @@ export function resolveAIConfig() {
       source: 'db',
       baseUrl: dbBase.replace(/\/+$/, ''),
       apiKey: dbKey,
-      model: dbModel || 'glm-4-flash',
+      model: dbModel || 'glm-4.7-flash',
+      // 智谱免费模型高峰期会返回 1305「访问量过大」，自动降到 glm-4-flash 保证老师能用
+      fallbackModel: dbFallback || (dbProvider === 'zhipu' ? 'glm-4-flash' : ''),
       provider: dbProvider || 'custom'
     }
   }
-  return { configured: false, source: 'none', baseUrl: '', apiKey: '', model: '', provider: dbProvider || '' }
+  return { configured: false, source: 'none', baseUrl: '', apiKey: '', model: '', fallbackModel: '', provider: dbProvider || '' }
 }
 
 /** 给前端看的安全视图：永不返回完整 key */
@@ -147,10 +152,11 @@ export function maskKey(key) {
   return k.slice(0, 4) + '****' + k.slice(-4)
 }
 
-export function saveAIConfig({ baseUrl, apiKey, model, provider }) {
+export function saveAIConfig({ baseUrl, apiKey, model, provider, fallbackModel }) {
   if (baseUrl !== undefined) writeSetting(KEYS.base_url, String(baseUrl || '').trim())
   if (model !== undefined) writeSetting(KEYS.model, String(model || '').trim())
   if (provider !== undefined) writeSetting(KEYS.provider, String(provider || '').trim())
+  if (fallbackModel !== undefined) writeSetting('ai_model_fallback', String(fallbackModel || '').trim())
   // key 只在传了非空值时覆盖，避免"保存其他字段时把 key 清空"
   if (apiKey !== undefined && String(apiKey || '').trim()) {
     writeSetting(KEYS.api_key, String(apiKey).trim())
@@ -169,21 +175,76 @@ export function clearAIConfig() {
 }
 
 const TIMEOUT_MS = 20000
+// 熔断：某模型近期拥堵（超时/1305/429），在窗口期内直接走备用模型，避免每次白等
+const congestedUntil = new Map()
+const CONGEST_WINDOW_MS = 5 * 60 * 1000
+
+function isCongested(model) {
+  const until = congestedUntil.get(model)
+  if (!until) return false
+  if (Date.now() > until) {
+    congestedUntil.delete(model)
+    return false
+  }
+  return true
+}
+
+function markCongested(model) {
+  if (model) congestedUntil.set(model, Date.now() + CONGEST_WINDOW_MS)
+}
+
+export function congestionState() {
+  const out = {}
+  for (const [m, until] of congestedUntil.entries()) {
+    if (until > Date.now()) out[m] = Math.ceil((until - Date.now()) / 1000)
+  }
+  return out
+}
 
 /**
  * 调 OpenAI 兼容端点。返回 { ok, content, model, latencyMs, status, error }
  * 不抛异常，方便上层统一降级到本地画像。
  */
-export async function chatCompletion({ system, user, temperature = 0.4, maxTokens = 800, timeoutMs = TIMEOUT_MS, cfg }) {
-  const conf = cfg || resolveAIConfig()
-  if (!conf.configured) {
+export async function chatCompletion(opts) {
+  const conf0 = opts.cfg || resolveAIConfig()
+  if (!conf0.configured) {
     return { ok: false, reason: 'not_configured', error: '未配置 AI 服务' }
   }
+  const fb = conf0.fallbackModel
+  const canFallback = !!fb && fb !== conf0.model
+
+  // 已熔断：直接走备用模型，不再白等主模型
+  if (canFallback && isCongested(conf0.model)) {
+    const direct = await attemptCompletion(opts, { ...conf0, model: fb })
+    if (direct.ok) {
+      return { ...direct, fallbackFrom: conf0.model, notice: `${conf0.model} 近几分钟访问量过大，已自动改用 ${fb}` }
+    }
+    return direct
+  }
+
+  // 有备用模型时，主模型最多等 8 秒（拥堵时快速切换，别让老师干等）
+  const primaryOpts = canFallback ? { ...opts, timeoutMs: Math.min(opts.timeoutMs || TIMEOUT_MS, 8000) } : opts
+  const first = await attemptCompletion(primaryOpts, conf0)
+  if (first.ok) return first
+
+  // 免费模型高峰期（如智谱 1305「访问量过大」/429/排队超时）自动降级一次
+  const congested = first.reason === 'http_429' || first.reason === 'http_503' || first.reason === 'timeout' ||
+    /1305|访问量过大|过于频繁|超时/.test(String(first.detail || first.error || ''))
+  if (congested && canFallback) {
+    if (first.reason !== 'not_json') markCongested(conf0.model)
+    const retry = await attemptCompletion(opts, { ...conf0, model: fb })
+    if (retry.ok) {
+      return { ...retry, fallbackFrom: conf0.model, notice: `${conf0.model} 当前访问量过大，已自动改用 ${fb}` }
+    }
+  }
+  return first
+}
+
+async function attemptCompletion({ system, user, temperature = 0.4, maxTokens = 1600, timeoutMs = TIMEOUT_MS }, conf) {
   const started = Date.now()
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    // Ollama 的 OpenAI 兼容层也接受 /v1/chat/completions；部分服务 baseUrl 已经带 /v1
     const url = `${conf.baseUrl.replace(/\/+$/, '')}/chat/completions`
     const resp = await fetch(url, {
       method: 'POST',
@@ -222,7 +283,6 @@ export async function chatCompletion({ system, user, temperature = 0.4, maxToken
       }
     }
 
-    // 有些网络/网关会返回 200 + 纯文本（实测 GitHub Models 在国内被伪造成 "OK"）
     const ctype = String(resp.headers.get('content-type') || '')
     if (!/json/i.test(ctype)) {
       let raw = ''
@@ -234,10 +294,25 @@ export async function chatCompletion({ system, user, temperature = 0.4, maxToken
         error: `服务地址返回的不是 AI 接口数据（${ctype || '未知类型'}：${raw || '空'}）。多半是地址填错，或该域名在当前网络被拦截——建议换成国内的智谱 GLM`
       }
     }
+
     const data = await resp.json()
-    const content = data?.choices?.[0]?.message?.content
+    const msg = data?.choices?.[0]?.message || {}
+    const content = msg.content
+    const reasoning = msg.reasoning_content || msg.reasoning
+
+    // 推理型模型（GLM-4.5/4.7、Z1 等）会先输出思考过程：正文被截断时加倍预算重试一次
+    if ((typeof content !== 'string' || !content.trim()) && reasoning && maxTokens < 4000) {
+      return attemptCompletion({ system, user, temperature, maxTokens: Math.min(4000, maxTokens * 2), timeoutMs }, conf)
+    }
     if (typeof content !== 'string' || !content.trim()) {
-      return { ok: false, reason: 'empty', latencyMs, error: 'AI 返回内容为空' }
+      return {
+        ok: false,
+        reason: 'empty',
+        latencyMs,
+        error: reasoning
+          ? '这个模型把输出长度都用在了"思考过程"上，正文为空：可以重新生成，或在设置里换成 glm-4-flash'
+          : 'AI 返回内容为空，请重试'
+      }
     }
     return { ok: true, content: content.trim(), model: data?.model || conf.model, latencyMs }
   } catch (error) {
@@ -283,7 +358,7 @@ export async function testConnection(cfgOverride) {
     system: '你是连接测试助手，只回复两个字：正常。',
     user: '请回复：正常',
     temperature: 0,
-    maxTokens: 20,
+    maxTokens: 200,
     timeoutMs: 15000,
     cfg: cfgOverride
   })

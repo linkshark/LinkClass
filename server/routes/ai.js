@@ -60,7 +60,9 @@ router.post('/test', writeAuthMiddleware, async (req, res) => {
     if (!cfg.baseUrl || !cfg.apiKey || !cfg.model) {
       return res.status(400).json({ error: '请先填 baseUrl、API Key 和模型名再测试' })
     }
-    const result = await testConnection(cfg)
+    // 带降级：主模型拥堵（智谱 1305/429）时自动试一次备用模型，并如实告知
+    const fallbackModel = String(body.fallbackModel || saved.fallbackModel || (saved.provider === 'zhipu' ? 'glm-4-flash' : ''))
+    const result = await testConnection({ ...cfg, fallbackModel })
     if (!result.ok) {
       return res.status(200).json({
         ok: false,
@@ -73,6 +75,8 @@ router.post('/test', writeAuthMiddleware, async (req, res) => {
       ok: true,
       latencyMs: result.latencyMs,
       model: result.model,
+      fallbackFrom: result.fallbackFrom || null,
+      notice: result.notice || null,
       reply: String(result.content || '').slice(0, 40)
     })
   } catch (error) {
