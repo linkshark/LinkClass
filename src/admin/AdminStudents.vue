@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirm as confirmUi } from '@/composables/useConfirm'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdmin, daysAgoText } from '@/admin/useAdmin'
@@ -146,7 +147,7 @@ async function doImport() {
 }
 
 async function removeStudent(stu: any) {
-  if (!window.confirm(`删除「${stu.name}」？会同时删除 TA 的积分记录、宠物和徽章，且不能撤销。`)) return
+  if (!await confirmUi(`删除「${stu.name}」？会同时删除 TA 的积分记录、宠物和徽章，且不能撤销。`)) return
   try {
     await api.delete(`/students/${stu.id}`)
     toast.success('已删除')
@@ -169,7 +170,7 @@ const seriesList = computed(() => [...new Set(PET_TYPES.map((p: any) => p.series
 async function choosePet(petId: string) {
   if (!petTarget.value) return
   if (petTarget.value.petType === petId) { showPet.value = false; return }
-  const ok = window.confirm(
+  const ok = await confirmUi(
     petTarget.value.petType
       ? `把「${petTarget.value.name}」的宠物换成新的？等级会从 Lv.1 重新开始（积分不受影响）。`
       : `给「${petTarget.value.name}」领养这只宠物？`

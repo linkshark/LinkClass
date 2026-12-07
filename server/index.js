@@ -76,6 +76,17 @@ app.use(cors({
   credentials: true
 }))
 
+// 可选请求日志：REQ_LOG=1 时打印每条请求（排障用，默认关闭）
+if (process.env.REQ_LOG === '1') {
+  app.use((req, res, next) => {
+    const t0 = Date.now()
+    res.on('finish', () => {
+      console.log(`[REQ] ${req.method} ${req.originalUrl} -> ${res.statusCode} ${Date.now() - t0}ms ip=${req.headers['x-real-ip'] || req.ip}`)
+    })
+    next()
+  })
+}
+
 // 基础安全响应头（不引第三方依赖）
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirm as confirmUi } from '@/composables/useConfirm'
 // 多教师协同：主账号给班级添加协作者（副班可写 / 科任只读）
 import { ref, onMounted } from 'vue'
 import { useAdmin } from '@/admin/useAdmin'
@@ -60,7 +61,7 @@ async function resetPassword(t: any) {
 }
 
 async function remove(t: any) {
-  if (!window.confirm(`删除协作者「${t.displayName}」？TA 将无法再登录。`)) return
+  if (!await confirmUi(`删除协作者「${t.displayName}」？TA 将无法再登录。`)) return
   try {
     await api.delete(`/teachers/${t.id}`)
     toast.success('已删除')

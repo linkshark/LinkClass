@@ -157,6 +157,7 @@ watch(isGuest, (guest) => {
       <div v-if="mobileNav" class="fixed inset-0 bg-black/30 z-20 lg:hidden" @click="mobileNav = false"></div>
     </template>
 
-    <AuthModal :show="showAuth" initial-mode="teacher" @close="showAuth = false" @login="onLoggedIn" />
+    <!-- 只有还是游客时才可能渲染登录弹窗：拿到教师身份后结构上直接卸载，杜绝"僵尸弹窗" -->
+    <AuthModal v-if="isGuest" :show="showAuth" initial-mode="teacher" @close="showAuth = false" @login="onLoggedIn" />
   </div>
 </template>

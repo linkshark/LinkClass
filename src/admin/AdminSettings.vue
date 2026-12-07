@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirm as confirmUi } from '@/composables/useConfirm'
 import { ref, onMounted } from 'vue'
 import { useAdmin } from '@/admin/useAdmin'
 import { useToast } from '@/composables/useToast'
@@ -94,7 +95,7 @@ async function saveAI() {
 }
 
 async function clearAI() {
-  if (!window.confirm('停用 AI？停用后学生档案页会回到「本地可解释画像」，不影响已有数据。')) return
+  if (!await confirmUi('停用 AI？停用后学生档案页会回到「本地可解释画像」，不影响已有数据。')) return
   try {
     const res = await api.delete('/ai/config')
     aiConfig.value = res.data.config
@@ -136,7 +137,7 @@ async function renameClass() {
 
 async function removeClass() {
   if (!currentClassId.value || !currentClass.value) return
-  const ok = window.confirm(
+  const ok = await confirmUi(
     `删除班级「${currentClass.value.name}」？\n\n会同时删除这个班的所有学生、积分记录、宠物与徽章，不能撤销。\n建议先做一次「备份导出」。`
   )
   if (!ok) return
@@ -152,7 +153,7 @@ async function removeClass() {
 
 async function clearStudents() {
   if (!currentClassId.value) return
-  const ok = window.confirm(
+  const ok = await confirmUi(
     `清空「${currentClass.value?.name}」里的全部学生？\n\n班级和评价规则会保留；学生、记录、宠物、徽章会被删除。\n服务器会先自动存一份快照。`
   )
   if (!ok) return
@@ -183,7 +184,7 @@ async function onRestoreFile(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
-  const ok = window.confirm('从备份恢复会覆盖当前账号下的全部班级与学生。服务器会自动存快照。继续？')
+  const ok = await confirmUi('从备份恢复会覆盖当前账号下的全部班级与学生。服务器会自动存快照。继续？')
   if (!ok) { input.value = ''; return }
   try {
     const text = await file.text()

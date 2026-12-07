@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirm as confirmUi } from '@/composables/useConfirm'
 // 小组管理：一键均分 / 建组 / 改组名 / 编辑成员
 // 接口见 docs/upgrade-2026-12-banwu.md 域 1
 import { ref, computed, onMounted, watch } from 'vue'
@@ -110,7 +111,7 @@ const totalMembers = computed(() => {
 // 一键均分
 async function autoSplit() {
   if (!currentClassId.value) return
-  const ok = window.confirm(
+  const ok = await confirmUi(
     `把全班学生按学号顺位均分 ${groupCount.value} 组？\n\n注意：会清空现有小组和成员分配，不能撤销。`
   )
   if (!ok) return
@@ -171,7 +172,7 @@ async function setColor(g: Group, color: string) {
 }
 
 async function removeGroup(g: Group) {
-  const ok = window.confirm(`删除小组「${g.name}」？组内成员不会被删除，只会解除分组。`)
+  const ok = await confirmUi(`删除小组「${g.name}」？组内成员不会被删除，只会解除分组。`)
   if (!ok) return
   try {
     await api.delete(`/groups/${g.id}`)

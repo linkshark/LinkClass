@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirm as confirmUi } from '@/composables/useConfirm'
 // 撤销中心（回收站）：看最近操作 → 一键还原 / 删除日志
 // 依赖后端 GET/POST/DELETE /api/undo；支持的类型由后端判定，不支持的会返回中文提示。
 import { computed, onMounted, ref, watch } from 'vue'
@@ -71,7 +72,7 @@ async function load() {
 
 async function revert(item: UndoItem) {
   if (item.undone || busyId.value) return
-  if (!window.confirm(`撤销「${item.summary}」？`)) return
+  if (!await confirmUi(`撤销「${item.summary}」？`)) return
   busyId.value = item.id
   try {
     const res = await api.post('/undo/' + item.id + '/revert')
@@ -90,7 +91,7 @@ async function revert(item: UndoItem) {
 
 async function removeLog(item: UndoItem) {
   if (busyId.value) return
-  if (!window.confirm('只删除这条日志记录，不会改动任何数据。确定删除？')) return
+  if (!await confirmUi('只删除这条日志记录，不会改动任何数据。确定删除？')) return
   busyId.value = item.id
   try {
     await api.delete('/undo/' + item.id)

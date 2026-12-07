@@ -8,6 +8,17 @@ import { useRouter } from 'vue-router'
 import { useAdmin } from '@/admin/useAdmin'
 import { useToast } from '@/composables/useToast'
 
+const aiStatus = ref<{ configured: boolean; model: string } | null>(null)
+
+async function loadAiStatus() {
+  try {
+    const res = await api.get('/ai/config')
+    aiStatus.value = { configured: !!res.data?.configured, model: res.data?.model || '' }
+  } catch {
+    aiStatus.value = null
+  }
+}
+
 interface Student {
   id: string
   name: string
@@ -110,6 +121,9 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 }
 
 const configuredText = computed(() => {
+  if (aiStatus.value) {
+    return aiStatus.value.configured ? `AI 已启用 · ${aiStatus.value.model}` : 'AI 未启用 · 本地规则兜底'
+  }
   if (aiConfigured.value === null) return 'AI 状态未知（首次调用后显示）'
   return aiConfigured.value ? '已配置 AI' : '未配置 AI · 本地规则兜底'
 })
@@ -160,6 +174,7 @@ function initDefaultSelection() {
 }
 
 onMounted(async () => {
+  await loadAiStatus()
   await loadClasses()
   await loadStudents()
   initDefaultSelection()
