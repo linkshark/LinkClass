@@ -494,7 +494,7 @@ async function makeCertificate(stu: { id: string; name: string; petName?: string
   ctx.fillText(title, W / 2, 150)
   ctx.font = '24px "PingFang SC", "Microsoft YaHei", sans-serif'
   ctx.fillStyle = '#92400e'
-  ctx.fillText('班级宠物园 · ' + (currentClass.value?.name || ''), W / 2, 196)
+  ctx.fillText('班级管理平台 · ' + (currentClass.value?.name || ''), W / 2, 196)
   // 姓名
   ctx.fillStyle = '#7c2d12'
   ctx.font = 'bold 84px "PingFang SC", "Microsoft YaHei", sans-serif'
@@ -1634,7 +1634,7 @@ onMounted(async () => {
       <div class="flex items-center gap-3 shrink-0">
         <h1 class="text-xl font-bold text-white drop-shadow-lg flex items-center gap-2 shrink-0 whitespace-nowrap">
           <span class="text-2xl animate-bounce-slow">🐾</span>
-          <span class="text-white drop-shadow">班级宠物园</span>
+          <span class="text-white drop-shadow">班级管理平台</span>
         </h1>
         <select 
           v-if="classes.length > 0"

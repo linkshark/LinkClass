@@ -16,9 +16,9 @@ export const PRESETS = [
     id: 'zhipu',
     name: '智谱 GLM（推荐·永久免费）',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    model: 'glm-4.7-flash',
-    fallbackModel: 'glm-4-flash',
-    note: '国内直连、免绑卡；GLM-4.7-Flash（最新免费、200K 上下文）/ GLM-4-Flash 都免费，限流 30 并发。若 4.7 提示访问量大，可换 glm-4-flash',
+    model: 'glm-4-flash',
+    fallbackModel: 'glm-4.7-flash',
+    note: '国内直连、免绑卡；GLM-4-Flash 稳定快速（实测 0.3-1.2 秒）。想用更新的 GLM-4.7-Flash 可把模型名改成它（更聪明但慢约 10 秒，高峰期会拥堵）',
     signup: 'https://open.bigmodel.cn/',
     free: true
   },
@@ -110,8 +110,8 @@ export function resolveAIConfig() {
       source: 'env',
       baseUrl: envBase.replace(/\/+$/, ''),
       apiKey: envKey,
-      model: envModel || 'glm-4.7-flash',
-      fallbackModel: process.env.AI_MODEL_FALLBACK || 'glm-4-flash',
+      model: envModel || 'glm-4-flash',
+      fallbackModel: process.env.AI_MODEL_FALLBACK || 'glm-4.7-flash',
       provider: 'env'
     }
   }
@@ -121,9 +121,9 @@ export function resolveAIConfig() {
       source: 'db',
       baseUrl: dbBase.replace(/\/+$/, ''),
       apiKey: dbKey,
-      model: dbModel || 'glm-4.7-flash',
-      // 智谱免费模型高峰期会返回 1305「访问量过大」，自动降到 glm-4-flash 保证老师能用
-      fallbackModel: dbFallback || (dbProvider === 'zhipu' ? 'glm-4-flash' : ''),
+      model: dbModel || 'glm-4-flash',
+      // 智谱免费模型高峰期会返回 1305「访问量过大」，自动降到备用模型保证老师能用
+      fallbackModel: dbFallback || (dbProvider === 'zhipu' ? 'glm-4.7-flash' : ''),
       provider: dbProvider || 'custom'
     }
   }

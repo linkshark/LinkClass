@@ -115,7 +115,7 @@ const growth = computed(() => {
         <!-- 头部 -->
         <div class="bg-white rounded-3xl shadow-xl overflow-hidden mb-4">
           <div class="bg-gradient-to-r from-orange-400 via-orange-400 to-pink-500 px-6 py-5 text-white">
-            <div class="text-xs opacity-90 mb-1">班级宠物园 · 成长周报</div>
+            <div class="text-xs opacity-90 mb-1">班级管理平台 · 成长周报</div>
             <div class="flex items-end justify-between">
               <div>
                 <div class="text-3xl font-black">{{ report.student.name }}</div>

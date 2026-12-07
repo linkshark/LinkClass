@@ -1,7 +1,7 @@
 {
   "name": "class-pet-garden",
   "version": "1.0.0",
-  "description": "班级积分管理 + 电子宠物养成系统",
+  "description": "班级管理平台（班主任管理平台）：积分+宠物激励、小组/座位/值日/考勤/评语/学期归档班务、学生档案与全息视图、家长周报、AI 画像与因材施教建议。自托管、单文件 SQLite。",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc && vite build",

@@ -88,7 +88,7 @@ function makeCert(stu: any, title: string, reason: string) {
     name: stu.name,
     title,
     reason,
-    subtitle: '班级宠物园 · ' + (currentClass.value?.name || ''),
+    subtitle: '班级管理平台 · ' + (currentClass.value?.name || ''),
     petName: stu.petName || null
   })
 }

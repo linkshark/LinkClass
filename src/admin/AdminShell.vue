@@ -85,8 +85,8 @@ watch(isGuest, (guest) => {
             <div class="flex items-center gap-2">
               <span class="text-2xl">🐾</span>
               <div>
-                <div class="font-black text-white leading-tight">班级宠物园</div>
-                <div class="text-[11px] text-slate-400">教师后台</div>
+                <div class="font-black text-white leading-tight">班级管理平台</div>
+                <div class="text-[11px] text-slate-400">班主任管理平台</div>
               </div>
             </div>
           </div>
