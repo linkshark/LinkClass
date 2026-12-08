@@ -8,6 +8,13 @@ import { useAuth } from '@/composables/useAuth'
 import AuthModal from '@/components/AuthModal.vue'
 
 const { classes, currentClassId, loadClasses, selectClass } = useAdmin()
+
+// 管理员：班级选择器标出归属（「妈妈的班（mama）」），避免误操作到别人班
+const classLabel = (c: any) => {
+  if (!isAdmin.value) return c.name
+  return c.isMine ? c.name : `${c.name}（${c.ownerName || '他人'}）`
+}
+const currentClassTarget = computed(() => classes.value.find((c) => c.id === currentClassId.value) || null)
 const { isGuest, isAdmin, logout } = useAuth()
 
 const showAuth = ref(false)
@@ -144,7 +151,7 @@ watch(isGuest, (guest) => {
                   @change="selectClass(($event.target as HTMLSelectElement).value)"
                   class="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white"
                 >
-                  <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
+                  <option v-for="c in classes" :key="c.id" :value="c.id">{{ classLabel(c) }}</option>
                 </select>
                 <span v-else class="text-sm text-slate-400">还没有班级</span>
                 <span class="hidden sm:inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full"
@@ -154,6 +161,18 @@ watch(isGuest, (guest) => {
               </div>
             </div>
           </header>
+
+          <!-- 管理员模式横幅：明确当前在谁的班里操作 -->
+          <div v-if="isAdmin" class="bg-amber-50 border-b border-amber-100 px-4 lg:px-6 py-2 text-xs text-amber-800 flex flex-wrap items-center gap-2">
+            <span class="font-bold">🛡️ 管理员模式</span>
+            <span>可查看和管理所有老师的班级</span>
+            <span v-if="currentClassTarget" class="px-2 py-0.5 rounded-full bg-white/70 border border-amber-200">
+              当前：{{ currentClassTarget.name }}
+              <template v-if="!currentClassTarget.isMine"> · 属于 {{ currentClassTarget.ownerName || '其他老师' }}</template>
+              <template v-else> · 我的班级</template>
+            </span>
+            <router-link to="/admin/users" class="ml-auto text-amber-700 underline">用户与班级总览 →</router-link>
+          </div>
 
           <main class="p-4 lg:p-6">
             <div v-if="booting" class="text-center text-slate-400 py-20">加载中…</div>

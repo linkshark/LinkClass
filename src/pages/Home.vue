@@ -36,7 +36,12 @@ interface Student {
 const toast = useToast()
 
 // 用户认证
-const { isGuest, username, logout, api, needTeacherAuth } = useAuth()
+const { isGuest, username, logout, api, needTeacherAuth, isAdmin, user } = useAuth()
+// 管理员在大屏也能切到任意班级，标注归属避免投错屏
+const classOptionLabel = (c: any) => {
+  if (!isAdmin.value) return c.name
+  return c.user_id === user.value?.id ? c.name : `${c.name}（${c.owner_name || '他人'}）`
+}
 const showAuthModal = ref(false)
 // 打开 AuthModal 的模式（游客 403 被拒 → 'teacher' 教师密码模式）
 const authModalMode = ref<'login' | 'register' | 'teacher'>('login')
@@ -1960,7 +1965,7 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
           @change="selectClass(classes.find(c => c.id === ($event.target as HTMLSelectElement).value)!)"
         >
           <option v-for="cls in classes" :key="cls.id" :value="cls.id">
-            {{ cls.name }}
+            {{ classOptionLabel(cls) }}
           </option>
         </select>
         <span class="text-sm text-white/90 font-medium bg-white/20 px-3 py-1 rounded-full" :class="isNarrow ? 'hidden' : ''">

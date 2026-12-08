@@ -4,6 +4,11 @@ import { useAuth } from '@/composables/useAuth'
 export interface AdminClass {
   id: string
   name: string
+  // 管理员视图才有：班级归属与"是否我的班"
+  ownerName?: string
+  ownerEmail?: string | null
+  isMine?: boolean
+  user_id?: string
 }
 
 const classes = ref<AdminClass[]>([])

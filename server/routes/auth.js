@@ -282,6 +282,22 @@ router.post('/teacher', (req, res) => {
     db.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(admin.id)
   }
 
+  // 历史数据归属迁移：老师此前一直用教师密码登录（映射到 guest），班级挂在 guest 名下。
+  // 改成管理员账号后，把这些班级一次性判给管理员（仅当管理员还没有自己的班级时执行，幂等）。
+  try {
+    const guest = db.prepare("SELECT id FROM users WHERE username = 'guest'").get()
+    if (guest && guest.id !== admin.id) {
+      const adminOwn = db.prepare('SELECT COUNT(*) c FROM classes WHERE user_id = ?').get(admin.id).c
+      const guestOwn = db.prepare('SELECT COUNT(*) c FROM classes WHERE user_id = ?').get(guest.id).c
+      if (adminOwn === 0 && guestOwn > 0) {
+        const moved = db.prepare('UPDATE classes SET user_id = ? WHERE user_id = ?').run(admin.id, guest.id)
+        console.log(`[AUTH] 历史班级归属迁移：guest → admin，共 ${moved.changes} 个班级`)
+      }
+    }
+  } catch (e) {
+    console.error('[AUTH] 班级归属迁移失败（不影响登录）:', e.message)
+  }
+
   const token = generateToken(admin.id)
   res.json({
     success: true,

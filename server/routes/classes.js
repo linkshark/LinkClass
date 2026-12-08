@@ -12,6 +12,25 @@ const router = Router()
 
 // 获取班级列表（只返回当前用户的班级）
 router.get('/', authMiddleware, (req, res) => {
+  // 管理员：返回所有班级，并带所有者信息（前端在选择器里显示「班级（老师）」）。
+  // 普通用户：只返回自己的班级（原行为不变）。
+  if (req.isAdmin) {
+    const rows = db.prepare(`
+      SELECT c.*, u.username AS owner_name, u.email AS owner_email
+      FROM classes c LEFT JOIN users u ON c.user_id = u.id
+      ORDER BY c.created_at DESC
+    `).all()
+    const mine = req.actualUserId || req.userId
+    return res.json({
+      classes: rows.map((r) => ({
+        ...r,
+        ownerName: r.owner_name || '未知',
+        ownerEmail: r.owner_email || null,
+        isMine: r.user_id === mine
+      })),
+      adminView: true
+    })
+  }
   const classes = db.prepare('SELECT * FROM classes WHERE user_id = ? ORDER BY created_at DESC').all(req.userId)
   res.json({ classes })
 })
