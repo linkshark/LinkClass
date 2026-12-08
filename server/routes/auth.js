@@ -161,6 +161,28 @@ router.post('/forgot/reset', (req, res) => {
 
 // 登录（2026-12-07 安全整改：IP + 账号双维度限流，防撞库）
 router.post('/login', (req, res) => {
+  // 统一登录：admin + 教师密码也能从普通登录框进入（等价于管理员入口）
+  try {
+    const uname = String((req.body && req.body.username) || '').trim().toLowerCase()
+    const pwd = String((req.body && req.body.password) || '')
+    const teacherPwd = process.env.TEACHER_PASSWORD
+    if (uname === 'admin' && teacherPwd && pwd === teacherPwd) {
+      let admin = db.prepare("SELECT * FROM users WHERE username = 'admin'").get()
+      if (!admin) {
+        const id = require_uuid()
+        db.prepare("INSERT INTO users (id, username, password_hash, is_guest, created_at, is_admin) VALUES (?, 'admin', ?, 0, ?, 1)")
+          .run(id, hashPassword(teacherPwd), Date.now())
+        admin = db.prepare('SELECT * FROM users WHERE id = ?').get(id)
+      } else {
+        db.prepare('UPDATE users SET password_hash = ?, is_admin = 1 WHERE id = ?').run(hashPassword(teacherPwd), admin.id)
+      }
+      const token = generateToken(admin.id)
+      return res.json({ success: true, token, user: { id: admin.id, username: 'admin', isGuest: false, isAdmin: true, email: admin.email || null } })
+    }
+  } catch (e) {
+    console.error('[AUTH] 管理员登录失败:', e.message)
+  }
+
   const ip = clientIp(req)
   const uname = typeof req.body?.username === 'string' ? req.body.username : ''
   if (rateBlocked('login:ip:' + ip, 20, 10 * 60 * 1000) || rateBlocked('login:u:' + uname, 8, 10 * 60 * 1000)) {
@@ -281,6 +303,10 @@ router.post('/teacher', (req, res) => {
   } else if (!admin.is_admin) {
     db.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(admin.id)
   }
+  // 统一登录：管理员也能用「用户名 admin + 教师密码」从普通登录框进来
+  try {
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(expected), admin.id)
+  } catch { /* 忽略 */ }
 
   // 历史数据归属迁移：老师此前一直用教师密码登录（映射到 guest），班级挂在 guest 名下。
   // 改成管理员账号后，把这些班级一次性判给管理员（仅当管理员还没有自己的班级时执行，幂等）。

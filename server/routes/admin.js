@@ -136,7 +136,10 @@ router.get('/overview/:classId', authMiddleware, (req, res) => {
       if (agg.length) {
         todayAttendance = { present: 0, late: 0, leave: 0, absent: 0 }
         for (const r of agg) if (todayAttendance[r.status] !== undefined) todayAttendance[r.status] = r.cnt
-        todayAttendance.total = agg.reduce((n, r) => n + r.cnt, 0)
+        const recorded = todayAttendance.late + todayAttendance.leave + todayAttendance.absent
+        // 没有登记的学生按出勤算（老师只记异常，不记"到齐"）
+        todayAttendance.present = Math.max(0, rows.length - recorded)
+        todayAttendance.total = rows.length
       }
     } catch { todayAttendance = null }
 

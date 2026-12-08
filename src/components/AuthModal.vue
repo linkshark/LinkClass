@@ -2,13 +2,13 @@
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useAuth } from '@/composables/useAuth'
 
-type Mode = 'login' | 'register' | 'forgot' | 'teacher'
+type Mode = 'login' | 'register' | 'forgot'
 type CodePurpose = 'register' | 'forgot'
 
 interface Props {
   show: boolean
-  // 打开时直接进入的模式（403 拦截时进 'teacher'）
-  initialMode?: 'login' | 'register' | 'teacher'
+  // 打开时直接进入的模式（403 拦截时统一进登录）
+  initialMode?: 'login' | 'register'
 }
 
 const props = defineProps<Props>()
@@ -73,7 +73,7 @@ watch(isGuest, (guest) => {
 
 watch(() => props.show, (v) => {
   if (v) {
-    mode.value = props.initialMode || 'login'
+    mode.value = props.initialMode === 'register' ? 'register' : 'login'
     resetFeedback()
     stopTimer()
     countdown.value = 0
@@ -86,7 +86,7 @@ onBeforeUnmount(() => {
 })
 
 const title = computed(() => {
-  if (mode.value === 'teacher') return '🔑 教师模式'
+
   if (mode.value === 'login') return '登录'
   if (mode.value === 'forgot') return '找回密码'
   return '注册'
@@ -94,7 +94,7 @@ const title = computed(() => {
 
 const submitText = computed(() => {
   if (loading.value) return '处理中…'
-  if (mode.value === 'teacher') return '进入教师模式'
+
   if (mode.value === 'login') return '登录'
   if (mode.value === 'forgot') return '重置密码'
   return '注册'
@@ -215,10 +215,6 @@ async function handleSubmit() {
   error.value = ''
   notice.value = ''
 
-  if (mode.value === 'teacher') {
-    await submitTeacher()
-    return
-  }
   if (mode.value === 'login') {
     await submitLogin()
     return
@@ -228,27 +224,6 @@ async function handleSubmit() {
     return
   }
   await submitForgot()
-}
-
-async function submitTeacher() {
-  if (!password.value) {
-    error.value = '请输入教师密码'
-    return
-  }
-  loading.value = true
-  try {
-    const res = await api.post('/auth/teacher', { password: password.value })
-    if (res.data && res.data.success) {
-      setUser(res.data.user, res.data.token)
-      password.value = ''
-      emit('login', res.data.user)
-      emit('close')
-    }
-  } catch (err: any) {
-    error.value = apiError(err, '教师密码不正确')
-  } finally {
-    loading.value = false
-  }
 }
 
 async function submitLogin() {
@@ -379,11 +354,6 @@ async function submitForgot() {
 }
 
 // ---------------- 其他入口 ----------------
-function switchToTeacher() {
-  switchMode('teacher')
-  password.value = ''
-}
-
 function guestLogin() {
   // 游客登录使用默认 token
   const guestUser = { id: 'guest', username: '游客', isGuest: true }
@@ -408,36 +378,7 @@ function guestLogin() {
           {{ notice }}
         </div>
 
-        <!-- 教师密码模式的错误提示：保持原位置（表单上方） -->
-        <div v-if="error && mode === 'teacher'" class="bg-red-50 text-red-600 px-4 py-3 rounded-xl mb-4 text-sm">
-          {{ error }}
-        </div>
 
-        <!-- 教师密码模式：游客只读 → 输密码获得写权限（行为保持不变） -->
-        <form v-if="mode === 'teacher'" novalidate @submit.prevent="handleSubmit" class="space-y-4">
-          <p class="text-sm text-gray-500 leading-relaxed">
-            当前为<b class="text-gray-700">游客只读模式</b>（只能看，不能改）。<br />
-            输入教师密码后进入教师模式，即可建班 / 导入 / 加减分。
-          </p>
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">教师密码</label>
-            <input
-              v-model="password"
-              type="password"
-              placeholder="请输入教师密码"
-              class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:border-orange-400 transition-colors"
-              :disabled="loading"
-              autofocus
-            />
-          </div>
-          <button
-            type="submit"
-            class="w-full bg-gradient-to-r from-orange-400 to-pink-500 text-white py-3 rounded-xl font-bold hover:shadow-lg transition-all disabled:opacity-50"
-            :disabled="loading"
-          >
-            {{ submitText }}
-          </button>
-        </form>
 
         <!-- 登录 -->
         <form v-else-if="mode === 'login'" novalidate @submit.prevent="handleSubmit" class="space-y-4">
@@ -677,13 +618,10 @@ function guestLogin() {
         </form>
 
         <div class="mt-6 text-center space-y-2">
-          <button v-if="mode !== 'teacher'" type="button" @click="switchToTeacher" class="text-orange-500 hover:text-orange-600 text-sm font-medium">
-            🔑 输入教师密码进入教师模式
-          </button>
-          <div class="text-gray-400">或</div>
           <button type="button" @click="guestLogin" class="text-gray-500 hover:text-gray-700 text-sm">
-            以游客身份继续（只读）
+            先逛一逛演示班级（游客模式，可操作）
           </button>
+          <p class="text-[11px] text-gray-400">管理员请用 admin 登录；老师用自己注册的账号</p>
         </div>
       </div>
     </div>

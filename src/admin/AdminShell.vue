@@ -5,7 +5,6 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useAdmin } from '@/admin/useAdmin'
 import { useAuth } from '@/composables/useAuth'
-import AuthModal from '@/components/AuthModal.vue'
 
 const { classes, currentClassId, loadClasses, selectClass } = useAdmin()
 
@@ -43,13 +42,14 @@ const nav = [
   { path: '/admin/reports', name: '报告中心', icon: '📄', group: '档案' },
   { path: '/admin/gallery', name: '宠物图鉴', icon: '🐾', group: '档案' },
   { path: '/admin/undo', name: '撤销中心', icon: '↩️', group: '系统' },
-  { path: '/admin/teachers', name: '协作者', icon: '🧑‍🏫', group: '系统' },
+  { path: '/admin/teachers', name: '协作者', icon: '🧑‍🏫', group: '系统', hideForGuest: true },
   { path: '/admin/users', name: '用户管理', icon: '🛡️', group: '系统', adminOnly: true },
   { path: '/admin/health', name: '系统健康', icon: '🩺', group: '系统' },
   { path: '/admin/settings', name: '系统设置', icon: '⚙️', group: '系统' }
 ]
 
-const visibleNav = computed(() => nav.filter((n: any) => !n.adminOnly || isAdmin.value))
+const visibleNav = computed(() => nav.filter((n: any) => (!n.adminOnly || isAdmin.value) && (!n.hideForGuest || !isGuest.value)))
+
 
 const activeName = computed(() => {
   // 学生全息视图是「学生管理」的子路由，但标题应显示档案，避免老师以为还在列表页
@@ -69,10 +69,6 @@ onMounted(async () => {
   }
 })
 
-function onLoggedIn() {
-  showAuth.value = false
-  loadClasses(true)
-}
 
 // 保险：一旦拿到教师身份，任何残留在屏幕上的登录弹窗都必须关掉
 watch(isGuest, (guest) => {
@@ -82,21 +78,6 @@ watch(isGuest, (guest) => {
 
 <template>
   <div class="min-h-screen bg-slate-100 text-slate-800">
-    <!-- 未登录：教师密码门 -->
-    <div v-if="isGuest" class="min-h-screen flex items-center justify-center p-6">
-      <div class="bg-white rounded-3xl shadow-xl p-8 w-full max-w-md text-center">
-        <div class="text-5xl mb-3">🔐</div>
-        <h1 class="text-2xl font-black mb-2">教师后台</h1>
-        <p class="text-sm text-slate-500 mb-6">这里可以管理学生、查看数据、生成报告。需要教师密码。</p>
-        <button
-          @click="showAuth = true"
-          class="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-500 text-white font-bold"
-        >输入教师密码</button>
-        <router-link to="/" class="block mt-4 text-sm text-slate-400 hover:text-slate-600">← 返回教室大屏</router-link>
-      </div>
-    </div>
-
-    <template v-else>
       <div class="flex min-h-screen">
         <!-- 侧边栏 -->
         <aside
@@ -133,7 +114,7 @@ watch(isGuest, (guest) => {
 
           <div class="px-5 py-4 border-t border-white/10 text-xs">
             <router-link to="/" class="block text-slate-400 hover:text-white mb-2">← 教室大屏</router-link>
-            <button @click="logout()" class="text-slate-400 hover:text-red-300">退出教师模式</button>
+            <button @click="logout()" class="text-slate-400 hover:text-red-300">退出{{ isGuest ? '演示' : '教师' }}模式</button>
           </div>
         </aside>
 
@@ -156,13 +137,31 @@ watch(isGuest, (guest) => {
                 <span v-else class="text-sm text-slate-400">还没有班级</span>
                 <span class="hidden sm:inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full"
                       :class="isAdmin ? 'text-amber-700 bg-amber-50' : 'text-emerald-600 bg-emerald-50'">
-                  {{ isAdmin ? '● 管理员' : '● 教师模式' }}
+                  {{ isGuest ? '● 演示模式' : (isAdmin ? '● 管理员' : '● 教师模式') }}
                 </span>
               </div>
             </div>
           </header>
 
           <!-- 管理员模式横幅：明确当前在谁的班里操作 -->
+          <div v-if="isAdmin" class="bg-amber-50 border-b border-amber-100 px-4 lg:px-6 py-2 text-xs text-amber-800 flex flex-wrap items-center gap-2">
+            <span class="font-bold">🛡️ 管理员模式</span>
+            <span>可查看和管理所有老师的班级</span>
+            <span v-if="currentClassTarget" class="px-2 py-0.5 rounded-full bg-white/70 border border-amber-200">
+              当前：{{ currentClassTarget.name }}
+              <template v-if="!currentClassTarget.isMine"> · 属于 {{ currentClassTarget.ownerName || '其他老师' }}</template>
+              <template v-else> · 我的班级</template>
+            </span>
+            <router-link to="/admin/users" class="ml-auto text-amber-700 underline">用户与班级总览 →</router-link>
+          </div>
+
+          <!-- 游客演示横幅 -->
+          <div v-if="isGuest" class="bg-sky-50 border-b border-sky-100 px-4 lg:px-6 py-2 text-xs text-sky-800 flex flex-wrap items-center gap-2">
+            <span class="font-bold">👀 演示模式</span>
+            <span>这是示例班级，<b>可以随便加分、记录、试用全部功能</b>，不会影响真实数据</span>
+            <button @click="logout" class="ml-auto text-sky-700 underline">注册自己的班级（退出后点右上角登录）</button>
+          </div>
+          <!-- 管理员横幅 -->
           <div v-if="isAdmin" class="bg-amber-50 border-b border-amber-100 px-4 lg:px-6 py-2 text-xs text-amber-800 flex flex-wrap items-center gap-2">
             <span class="font-bold">🛡️ 管理员模式</span>
             <span>可查看和管理所有老师的班级</span>
@@ -183,9 +182,7 @@ watch(isGuest, (guest) => {
 
       <!-- 移动端遮罩 -->
       <div v-if="mobileNav" class="fixed inset-0 bg-black/30 z-20 lg:hidden" @click="mobileNav = false"></div>
-    </template>
 
     <!-- 只有还是游客时才可能渲染登录弹窗：拿到教师身份后结构上直接卸载，杜绝"僵尸弹窗" -->
-    <AuthModal v-if="isGuest" :show="showAuth" initial-mode="teacher" @close="showAuth = false" @login="onLoggedIn" />
   </div>
 </template>

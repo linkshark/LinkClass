@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { confirm as confirmUi } from '@/composables/useConfirm'
+import { useAuth } from '@/composables/useAuth'
 import { ref, onMounted, computed } from 'vue'
 import { useAdmin } from '@/admin/useAdmin'
 import { useToast } from '@/composables/useToast'
 
 const { api, classes, currentClassId, currentClass, loadClasses, selectClass } = useAdmin()
+const { isGuest } = useAuth()
 const toast = useToast()
 
 const newClassName = ref('')
@@ -364,7 +366,7 @@ onMounted(loadMail)
     </div>
 
     <!-- 数据 -->
-    <div class="bg-white rounded-2xl p-5 shadow-sm">
+    <div v-if="!isGuest" class="bg-white rounded-2xl p-5 shadow-sm">
       <h2 class="font-bold mb-1">数据备份与恢复</h2>
       <p class="text-xs text-slate-400 mb-3">系统每天凌晨 3:10 自动备份到服务器（保留 14 份）。这里可以随时手动导出一份存到自己电脑。</p>
       <div class="flex flex-wrap gap-2">
@@ -375,8 +377,8 @@ onMounted(loadMail)
     </div>
 
 
-    <!-- AI 画像（可选） -->
-    <div class="bg-white rounded-2xl p-5 shadow-sm">
+    <!-- AI 画像（可选，游客不显示） -->
+    <div v-if="!isGuest" class="bg-white rounded-2xl p-5 shadow-sm">
       <div class="flex flex-wrap items-center gap-2 mb-1">
         <h2 class="font-bold">AI 画像（可选）</h2>
         <span v-if="aiConfig?.configured" class="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600">
@@ -461,7 +463,7 @@ onMounted(loadMail)
     </div>
 
     <!-- 危险区 -->
-    <div class="bg-white rounded-2xl p-5 shadow-sm border border-red-100">
+    <div v-if="!isGuest" class="bg-white rounded-2xl p-5 shadow-sm border border-red-100">
       <h2 class="font-bold text-red-600 mb-1">危险操作</h2>
       <p class="text-xs text-slate-400 mb-3">这两个操作不可撤销（服务器会留快照，但需要找管理员恢复）。</p>
       <div class="flex flex-wrap gap-2">
@@ -482,8 +484,8 @@ onMounted(loadMail)
       </ul>
     </div>
 
-    <!-- 发件邮箱（SMTP） -->
-    <div class="bg-white rounded-2xl p-5 shadow-sm">
+    <!-- 发件邮箱（SMTP，游客不显示） -->
+    <div v-if="!isGuest" class="bg-white rounded-2xl p-5 shadow-sm">
       <div class="flex flex-wrap items-center gap-2 mb-1">
         <h2 class="font-bold">发件邮箱（SMTP）</h2>
         <span v-if="mailConfig?.configured" class="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600">

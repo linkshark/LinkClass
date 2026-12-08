@@ -43,11 +43,11 @@ const classOptionLabel = (c: any) => {
   return c.user_id === user.value?.id ? c.name : `${c.name}（${c.owner_name || '他人'}）`
 }
 const showAuthModal = ref(false)
-// 打开 AuthModal 的模式（游客 403 被拒 → 'teacher' 教师密码模式）
-const authModalMode = ref<'login' | 'register' | 'teacher'>('login')
+// 打开 AuthModal 的模式（需要操作权限时统一走登录）
+const authModalMode = ref<'login' | 'register'>('login')
 watch(needTeacherAuth, (v) => {
   if (v) {
-    authModalMode.value = 'teacher'
+    authModalMode.value = 'login'
     showAuthModal.value = true
   }
 })

@@ -148,7 +148,18 @@ router.delete('/:id/students', writeAuthMiddleware, (req, res) => {
 })
 
 // 删除班级
+// 游客的演示班级禁止删除（可随意加分/记录，但不能把演示环境弄没）
+function isGuestUser(userId) {
+  try {
+    const u = db.prepare('SELECT is_guest FROM users WHERE id = ?').get(userId)
+    return !!(u && u.is_guest)
+  } catch { return false }
+}
+
 router.delete('/:id', writeAuthMiddleware, (req, res) => {
+  if (isGuestUser(req.actualUserId || req.userId)) {
+    return res.status(403).json({ error: 'guest_is_demo', message: '演示班级不能删除；想体验真实使用请注册账号' })
+  }
   const classInfo = db.prepare('SELECT user_id FROM classes WHERE id = ?').get(req.params.id)
 
   if (!classInfo) {

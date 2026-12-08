@@ -38,6 +38,7 @@ import rewardRoutes from './routes/rewards.js'
 import commRoutes from './routes/comms.js'
 import teacherRoutes from './routes/teachers.js'
 import noiseRoutes from './routes/noise.js'
+import { seedDemoClass } from './seed-demo.js'
 import growthReportRoutes from './routes/growth-report.js'
 import mailRoutes from './routes/mail.js'
 import groupRoutes from './routes/groups.js'
@@ -377,6 +378,14 @@ const io = new SocketIOServer(server, {
   pingTimeout: 60000
 })
 setIO(io)
+
+// 游客演示班级：只在 guest 还没有任何班级时创建一次（失败不影响启动）
+try {
+  const seeded = seedDemoClass()
+  if (seeded.seeded) console.log(`[SEED] 演示班级就绪：${seeded.className}（${seeded.students} 人）`)
+} catch (e) {
+  console.error('[SEED] 演示数据初始化失败:', e.message)
+}
 
 server.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`)

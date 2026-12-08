@@ -46,13 +46,11 @@ function isAdminUser(userId) {
 }
 
 
-// 写操作鉴权：游客（'guest' 标记 token）只读，写操作 403（前端弹教师密码框，task-18）
-// 教师密码登录（POST /api/auth/teacher）后前端换发 HMAC token，写操作放行
+// 写操作鉴权（2026-12-08 起游客可操作演示班级）
+// 游客 token 解析出的 userId 是 guest 用户，它只拥有「演示班级」，
+// 因此既有归属校验天然把游客的写操作限制在演示数据内；真正的破坏性操作在路由里单独拦。
 export function writeAuthMiddleware(req, res, next) {
   const token = req.headers.authorization?.replace('Bearer ', '')
-  if (WRITE_METHODS.has(req.method) && token === 'guest') {
-    return res.status(403).json({ error: 'guest_readonly', message: '游客模式只读，请输入教师密码后操作' })
-  }
   const payload = resolveToken(token)
 
   if (!payload) {
