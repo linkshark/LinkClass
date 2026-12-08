@@ -3,7 +3,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useAdmin, fmtDateTime } from '@/admin/useAdmin'
 import { useToast } from '@/composables/useToast'
-import { NoiseStateMachine, startMicrophoneSampler, playChime, classify, type NoiseState, type SamplerHandle } from '@/utils/noiseMeter'
+import { NoiseStateMachine, startMicrophoneSampler, playChime, classify, checkMicrophoneEnv, explainMicError, describeMicEnv, type NoiseState, type SamplerHandle } from '@/utils/noiseMeter'
 
 const { api, currentClassId, loadClasses } = useAdmin()
 const toast = useToast()
@@ -18,7 +18,10 @@ const eventTotal = ref(0)
 
 // 实时检测
 const running = ref(false)
+const micPending = ref(false)
 const micError = ref('')
+const micSteps = ref<string[]>([])
+const micDiag = ref('')
 const level = ref(0)
 const state = ref<NoiseState>('quiet')
 const stateForUi = computed(() => state.value)
@@ -72,6 +75,8 @@ async function saveSettings() {
 
 async function start() {
   micError.value = ''
+  micSteps.value = []
+  micPending.value = true
   try {
     sm = new NoiseStateMachine({ threshold: threshold.value, sustainMs: Number(settings.value.sustainSec) * 1000, releaseMs: 1500 })
     sampler = await startMicrophoneSampler((lv) => {
@@ -90,7 +95,18 @@ async function start() {
       }
     }, 250)
   } catch (e: any) {
-    micError.value = micMessage(e)
+    try {
+      const diag = await checkMicrophoneEnv()
+      micDiag.value = describeMicEnv(diag)
+      const info = explainMicError(e, diag)
+      micError.value = info.message
+      micSteps.value = info.steps
+    } catch {
+      micError.value = micMessage(e)
+      micSteps.value = []
+    }
+  } finally {
+    micPending.value = false
   }
 }
 
@@ -164,6 +180,9 @@ function fmtDuration(ms: number): string {
           <button v-else @click="stop" class="ml-auto px-4 py-2 rounded-lg text-sm bg-slate-100 text-slate-600">停止</button>
         </div>
 
+        <div v-if="micPending" class="mb-3 text-xs text-indigo-700 bg-indigo-50 rounded-xl px-3 py-2">
+          正在请求麦克风权限…看到浏览器弹窗请点「允许」（最多等 15 秒）
+        </div>
         <div class="flex items-center gap-3">
           <div class="text-5xl font-black tabular-nums" :class="stateForUi === 'loud' ? 'text-red-500' : stateForUi === 'normal' ? 'text-amber-500' : 'text-emerald-500'">
             {{ level }}
@@ -185,7 +204,14 @@ function fmtDuration(ms: number): string {
           </div>
         </div>
 
-        <p v-if="micError" class="mt-3 text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">{{ micError }}</p>
+        <div v-if="micError" class="mt-3 text-xs bg-amber-50 text-amber-800 rounded-xl px-3 py-2">
+          <div class="font-bold mb-1">⚠️ {{ micError }}</div>
+          <ol v-if="micSteps.length" class="list-decimal list-inside space-y-0.5">
+            <li v-for="(st, i) in micSteps" :key="i">{{ st }}</li>
+          </ol>
+          <div v-if="micDiag" class="mt-1.5 text-[10px] text-amber-600/80">排查：{{ micDiag }}</div>
+          <button @click="start" class="mt-2 px-3 py-1.5 rounded-lg bg-amber-500 text-white">重试</button>
+        </div>
         <p class="mt-3 text-[11px] text-slate-400 leading-relaxed">
           🔒 只分析音量大小，<b>不录音、不上传、不留存任何声音</b>；记录里只有"几点、多响、持续多久"。
         </p>

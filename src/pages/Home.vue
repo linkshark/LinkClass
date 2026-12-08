@@ -11,7 +11,7 @@ import { useToast } from '@/composables/useToast'
 import { useAuth } from '@/composables/useAuth'
 import { useRealtime, type ScoreEvent } from '@/composables/useRealtime'
 import { track } from '@/utils/telemetry'
-import { NoiseStateMachine, startMicrophoneSampler, playChime, classify as classifyNoise, type NoiseState, type SamplerHandle } from '@/utils/noiseMeter'
+import { NoiseStateMachine, startMicrophoneSampler, playChime, classify as classifyNoise, checkMicrophoneEnv, explainMicError, describeMicEnv, type NoiseState, type SamplerHandle } from '@/utils/noiseMeter'
 import { unlockAudio, playScoreUp, playScoreDown, playLevelUp, playGraduated } from '@/utils/sfx'
 
 // Types
@@ -418,7 +418,10 @@ const showNoise = ref(false)
 const noiseLevel = ref(0)
 const noiseState = ref<NoiseState>('quiet')
 const noiseRunning = ref(false)
+const noisePending = ref(false)
 const noiseError = ref('')
+const noiseSteps = ref<string[]>([])
+const noiseDiag = ref('')
 const noiseThreshold = ref(62)
 const noiseChime = ref(true)
 const noiseAutoRecord = ref(true)
@@ -478,6 +481,9 @@ function startNoiseDemo() {
 
 async function startNoise() {
   if (demoTimer) { window.clearInterval(demoTimer); demoTimer = undefined }
+  noisePending.value = true
+  noiseError.value = ''
+  noiseSteps.value = []
   noiseError.value = ''
   try {
     noiseMachine = new NoiseStateMachine({
@@ -491,6 +497,9 @@ async function startNoise() {
       noiseState.value = classifyNoise(noiseLevel.value, noiseThreshold.value, noiseState.value)
     }, 120)
     noiseRunning.value = true
+    noiseError.value = ''
+    noiseSteps.value = []
+    noiseDiag.value = describeMicEnv(await checkMicrophoneEnv())
     noiseTimer = window.setInterval(() => {
       if (!noiseMachine) return
       const action = noiseMachine.push(noiseLevel.value, Date.now())
@@ -503,14 +512,19 @@ async function startNoise() {
       }
     }, 250)
   } catch (e: any) {
-    const name = e?.name || ''
-    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-      noiseError.value = '麦克风权限被拒绝：点地址栏左侧图标 → 允许麦克风 → 再点开始'
-    } else if (name === 'NotFoundError') {
-      noiseError.value = '没找到麦克风设备'
-    } else {
+    // 失败时先自检环境，再给出"照着做就能解决"的步骤，而不是一句权限被拒
+    try {
+      const diag = await checkMicrophoneEnv()
+      noiseDiag.value = describeMicEnv(diag)
+      const info = explainMicError(e, diag)
+      noiseError.value = info.message
+      noiseSteps.value = info.steps
+    } catch {
       noiseError.value = e?.message || '无法启动麦克风'
+      noiseSteps.value = []
     }
+  } finally {
+    noisePending.value = false
   }
 }
 
@@ -2752,6 +2766,10 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
             <button @click="showNoise = false; stopNoise()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500">×</button>
           </div>
 
+          <div v-if="noisePending" class="mb-3 text-xs text-indigo-700 bg-indigo-50 rounded-xl px-3 py-2">
+            正在请求麦克风权限…看到浏览器弹窗请点「允许」（最多等 15 秒）
+          </div>
+
           <!-- 指针 -->
           <div class="flex items-end gap-4 mb-3">
             <div class="text-6xl font-black tabular-nums leading-none"
@@ -2777,7 +2795,14 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
             </div>
           </div>
 
-          <p v-if="noiseError" class="mb-3 text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">{{ noiseError }}</p>
+          <div v-if="noiseError" class="mb-3 text-xs bg-amber-50 text-amber-800 rounded-xl px-3 py-2">
+            <div class="font-bold mb-1">⚠️ {{ noiseError }}</div>
+            <ol v-if="noiseSteps.length" class="list-decimal list-inside space-y-0.5">
+              <li v-for="(st, i) in noiseSteps" :key="i">{{ st }}</li>
+            </ol>
+            <div v-if="noiseDiag" class="mt-1.5 text-[10px] text-amber-600/80">排查：{{ noiseDiag }}</div>
+            <button @click="startNoise" class="mt-2 px-3 py-1.5 rounded-lg bg-amber-500 text-white">重试</button>
+          </div>
 
           <!-- 控制 -->
           <div v-if="!challenge" class="flex flex-wrap gap-2">

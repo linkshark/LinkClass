@@ -153,6 +153,38 @@ export interface SamplerHandle {
   getLevel: () => number
 }
 
+export interface MicDiagnostics {
+  secure: boolean          // 是否 HTTPS/安全上下文
+  supported: boolean       // 浏览器是否支持 getUserMedia
+  permission: string       // granted / denied / prompt / unknown
+  devices: number          // 检测到的音频输入设备数
+  reason?: string          // 失败归类：unsupported | insecure | denied | nodevice | busy | constraint | unknown
+  detail?: string
+}
+
+/** 采集前的环境自检：把"为什么用不了"说清楚，而不是统一报权限被拒 */
+export async function checkMicrophoneEnv(): Promise<MicDiagnostics> {
+  const secure = typeof window !== 'undefined' &&
+    (window.isSecureContext || location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))
+  const nav = navigator as any
+  const supported = !!(nav?.mediaDevices?.getUserMedia)
+  let permission = 'unknown'
+  let devices = 0
+  try {
+    if (nav?.permissions?.query) {
+      const st = await nav.permissions.query({ name: 'microphone' as any })
+      permission = st.state || 'unknown'
+    }
+  } catch { /* 部分浏览器不支持查询麦克风权限 */ }
+  try {
+    if (nav?.mediaDevices?.enumerateDevices) {
+      const list = await nav.mediaDevices.enumerateDevices()
+      devices = list.filter((d: any) => d.kind === 'audioinput').length
+    }
+  } catch { /* 忽略 */ }
+  return { secure, supported, permission, devices }
+}
+
 export async function startMicrophoneSampler(
   onLevel: (level: number) => void,
   intervalMs = 120
@@ -161,13 +193,47 @@ export async function startMicrophoneSampler(
   if (!nav?.mediaDevices?.getUserMedia) {
     throw new Error('这个浏览器不支持麦克风采集，请用 Chrome/Edge 打开')
   }
-  const stream: MediaStream = await nav.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-  })
+  const secureOk = window.isSecureContext || location.protocol === 'https:' ||
+    ['localhost', '127.0.0.1'].includes(location.hostname)
+  if (!secureOk) {
+    const err = new Error('当前页面不是 HTTPS，浏览器会直接禁用麦克风')
+    ;(err as any).name = 'InsecureContextError'
+    throw err
+  }
+
+  // 权限弹窗被忽略时 getUserMedia 会一直挂着，老师会以为按钮坏了 → 15 秒超时给提示
+  const requestMic = (constraints: any): Promise<MediaStream> =>
+    Promise.race([
+      nav.mediaDevices.getUserMedia(constraints),
+      new Promise<MediaStream>((_resolve, reject) => {
+        setTimeout(() => {
+          const err = new Error('等待麦克风授权超时')
+          ;(err as any).name = 'MicTimeoutError'
+          reject(err)
+        }, 15000)
+      })
+    ])
+
+  // 不同浏览器/设备对约束支持不一：先按"关掉降噪"请求，失败再用最简约束重试
+  let stream: MediaStream
+  try {
+    stream = await requestMic({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    })
+  } catch (e: any) {
+    if (e && (e.name === 'OverconstrainedError' || e.name === 'TypeError' || e.name === 'NotSupportedError')) {
+      stream = await requestMic({ audio: true })
+    } else {
+      throw e
+    }
+  }
+
   const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext
   if (!Ctx) {
     stream.getTracks().forEach((t) => t.stop())
-    throw new Error('浏览器不支持音频分析')
+    const err = new Error('浏览器不支持音频分析（缺 AudioContext）')
+    ;(err as any).name = 'NoAudioContextError'
+    throw err
   }
   const ctx = new Ctx()
   const source = ctx.createMediaStreamSource(stream)
@@ -214,4 +280,79 @@ export function playChime(volume = 0.15) {
     osc.stop(ctx.currentTime + 0.36)
     window.setTimeout(() => { try { ctx.close() } catch { /* 忽略 */ } }, 600)
   } catch { /* 静默 */ }
+}
+
+
+/** 把麦克风失败翻译成"能照着做"的中文步骤，并给出排查信息 */
+export function explainMicError(err: any, diag: MicDiagnostics): { message: string; steps: string[]; code: string } {
+  const name = String((err && err.name) || '')
+  if (!diag.supported) {
+    return {
+      code: 'unsupported',
+      message: '这个浏览器不支持麦克风采集',
+      steps: ['换成 Chrome 或 Edge 打开本页', '如果是希沃一体机，用系统自带的 Chrome，别用内嵌浏览器', '先用「演示」模式照常上课']
+    }
+  }
+  if (!diag.secure) {
+    return {
+      code: 'insecure',
+      message: '当前不是 HTTPS 地址，浏览器会直接禁用麦克风',
+      steps: ['把地址改成 https:// 开头（本系统支持 9443 端口的 HTTPS）', '证书提示"不安全"时点"高级 → 继续访问"']
+    }
+  }
+  if (name === 'MicTimeoutError') {
+    return {
+      code: 'timeout',
+      message: '等了 15 秒没等到麦克风授权结果',
+      steps: [
+        '看浏览器顶部/地址栏有没有弹出"允许使用麦克风"的提示，点了「允许」再试',
+        '如果弹窗被关掉了：点地址栏的 🔒 或 ⓘ → 麦克风 → 允许 → 刷新页面',
+        '希沃一体机若弹的是系统权限框，需要在系统设置里允许该浏览器使用麦克风'
+      ]
+    }
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return {
+      code: 'busy',
+      message: '麦克风被别的程序占用了',
+      steps: ['关掉希沃录播、腾讯会议、微信语音等正在用麦克风的软件', '再回来点「重试」']
+    }
+  }
+  if (diag.devices === 0) {
+    return {
+      code: 'nodevice',
+      message: '没有检测到麦克风设备',
+      steps: ['确认白板/电脑接了麦克风或摄像头（多数摄像头自带麦）', '在系统声音设置里确认输入设备不是"无"', '插好后点「重新检测」']
+    }
+  }
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || diag.permission === 'denied') {
+    return {
+      code: 'denied',
+      message: '浏览器记住了"拒绝麦克风"，需要手动改回来',
+      steps: [
+        '点地址栏左边的 🔒 或 ⓘ 图标',
+        '把「麦克风」从"阻止"改成"允许"',
+        '刷新页面（F5），再点「开始检测」',
+        '如果找不到麦克风选项：Chrome 设置 → 隐私和安全 → 网站设置 → 麦克风 → 允许本机地址'
+      ]
+    }
+  }
+  if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
+    return {
+      code: 'constraint',
+      message: '设备不支持当前的音频参数',
+      steps: ['点「重试」会自动用最简参数再试一次', '仍失败就换一台有麦克风的设备']
+    }
+  }
+  return {
+    code: 'unknown',
+    message: (err && err.message) || '无法启动麦克风',
+    steps: ['点「重试」再试一次', '确认系统里麦克风没被静音', '换 Chrome/Edge 打开']
+  }
+}
+
+/** 一行排查摘要，方便老师截图发过来 */
+export function describeMicEnv(d: MicDiagnostics): string {
+  const yn = (v: boolean) => (v ? '✓' : '✗')
+  return `HTTPS ${yn(d.secure)} · 浏览器支持 ${yn(d.supported)} · 权限 ${d.permission} · 输入设备 ${d.devices} 个`
 }
