@@ -317,6 +317,18 @@ export function initDb() {
     );
     CREATE INDEX IF NOT EXISTS idx_quiet_class ON quiet_challenges(class_id, started_at);
 
+    -- 班级集体荣誉（安静挑战达成等，老师确认后记录，不做自动加分）
+    CREATE TABLE IF NOT EXISTS class_achievements (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'honor',   -- honor|quiet|activity
+      title TEXT NOT NULL,
+      note TEXT,
+      achieved_at INTEGER NOT NULL,
+      created_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_ach_class ON class_achievements(class_id, achieved_at);
+
     -- 配置表（key-value，存等级配置等）
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,

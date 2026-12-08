@@ -239,4 +239,66 @@ router.post('/challenge/:id/finish', writeAuthMiddleware, (req, res) => {
   }
 })
 
+
+// ---------------- 班级荣誉（安静挑战达成等，老师确认后记录） ----------------
+const ACH_TITLES = {
+  quiet: '安静小达人',
+  honor: '班级荣誉',
+  activity: '活动之星'
+}
+
+router.get('/achievements/:classId', authMiddleware, (req, res) => {
+  try {
+    const cls = ownClass(req.params.classId, req.userId)
+    if (!cls) return res.status(404).json({ error: '班级不存在或无权访问' })
+    const rows = db.prepare(`
+      SELECT id, kind, title, note, achieved_at FROM class_achievements
+      WHERE class_id = ? ORDER BY achieved_at DESC LIMIT 50
+    `).all(cls.id)
+    res.json({
+      items: rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, note: r.note, achievedAt: r.achieved_at }))
+    })
+  } catch (error) {
+    res.status(500).json({ error: '加载失败' })
+  }
+})
+
+router.post('/achievements', writeAuthMiddleware, (req, res) => {
+  try {
+    const body = req.body || {}
+    const classId = typeof body.classId === 'string' ? body.classId : ''
+    if (!classId) return res.status(400).json({ error: '缺少 classId' })
+    const cls = ownClass(classId, req.userId)
+    if (!cls) return res.status(404).json({ error: '班级不存在或无权访问' })
+    const kind = ['honor', 'quiet', 'activity'].includes(body.kind) ? body.kind : 'honor'
+    const title = String(body.title || ACH_TITLES[kind] || '班级荣誉').trim().slice(0, 30)
+    if (!title) return res.status(400).json({ error: '荣誉名称不能为空' })
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 200) : null
+    const id = randomUUID()
+    const now = Date.now()
+    db.prepare(`
+      INSERT INTO class_achievements (id, class_id, kind, title, note, achieved_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, cls.id, kind, title, note, now, now)
+    broadcast('class_achievement', { classId: cls.id, achievement: { id, kind, title, note, achievedAt: now } })
+    res.json({ success: true, achievement: { id, kind, title, note, achievedAt: now } })
+  } catch (error) {
+    console.error('[NOISE] 荣誉记录失败:', error.message)
+    res.status(500).json({ error: '记录失败' })
+  }
+})
+
+router.delete('/achievements/:id', writeAuthMiddleware, (req, res) => {
+  try {
+    const row = db.prepare('SELECT class_id FROM class_achievements WHERE id = ?').get(req.params.id)
+    if (!row) return res.status(404).json({ error: '记录不存在' })
+    const cls = ownClass(row.class_id, req.userId)
+    if (!cls) return res.status(403).json({ error: '无权删除' })
+    db.prepare('DELETE FROM class_achievements WHERE id = ?').run(req.params.id)
+    res.json({ success: true })
+  } catch (error) {
+    res.status(500).json({ error: '删除失败' })
+  }
+})
+
 export default router

@@ -13,6 +13,7 @@ const error = ref('')
 const settings = ref<any>({ enabled: true, threshold: 62, sustainSec: 4, chime: true, autoRecord: true })
 const summary = ref<any>(null)
 const events = ref<any[]>([])
+const achievements = ref<any[]>([])
 const eventTotal = ref(0)
 
 // 实时检测
@@ -33,13 +34,15 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const [sRes, eRes] = await Promise.all([
+    const [sRes, eRes, aRes] = await Promise.all([
       api.get(`/noise/summary/${currentClassId.value}`),
-      api.get(`/noise/events/${currentClassId.value}?limit=30`)
+      api.get(`/noise/events/${currentClassId.value}?limit=30`),
+      api.get(`/noise/achievements/${currentClassId.value}`)
     ])
     summary.value = sRes.data
     settings.value = { ...settings.value, ...(sRes.data.settings || {}) }
     events.value = eRes.data.items || []
+    achievements.value = aRes.data.items || []
     eventTotal.value = eRes.data.total || 0
   } catch (e: any) {
     error.value = e?.response?.data?.error || '加载失败'
@@ -282,6 +285,20 @@ function fmtDuration(ms: number): string {
                   :class="c.status === 'done' ? (c.overCount === 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600') : 'bg-slate-100 text-slate-500'">
               {{ c.status === 'done' ? (c.overCount === 0 ? '安静达成' : '完成') : c.status === 'cancelled' ? '已取消' : '进行中' }}
             </span>
+          </div>
+        </div>
+      </div>
+      <!-- 班级荣誉 -->
+      <div class="bg-white rounded-2xl p-5 shadow-sm">
+        <h2 class="font-bold mb-3">班级荣誉</h2>
+        <div v-if="!achievements.length" class="text-sm text-slate-400 py-4 text-center">
+          还没有记录。安静挑战达成后，在大屏点「记一次班级荣誉」即可。
+        </div>
+        <div v-else class="flex flex-wrap gap-2">
+          <div v-for="a in achievements" :key="a.id" class="px-3 py-2 rounded-xl bg-amber-50 text-amber-700 text-sm">
+            🏅 {{ a.title }}
+            <span class="text-[11px] text-amber-500 ml-1">{{ fmtDateTime(a.achievedAt) }}</span>
+            <span v-if="a.note" class="block text-[11px] text-amber-600/80">{{ a.note }}</span>
           </div>
         </div>
       </div>

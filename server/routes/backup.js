@@ -137,6 +137,7 @@ export function restoreBackup(req, res) {
       del(`DELETE FROM undo_log WHERE class_id IN ${ownClasses}`)
       del(`DELETE FROM noise_events WHERE class_id IN ${ownClasses}`)
       del(`DELETE FROM quiet_challenges WHERE class_id IN ${ownClasses}`)
+      del(`DELETE FROM class_achievements WHERE class_id IN ${ownClasses}`)
       del(`DELETE FROM evaluation_records WHERE class_id IN ${ownClasses}`)
       del(`DELETE FROM badges WHERE student_id IN ${ownStudents}`)
       del(`DELETE FROM students WHERE class_id IN ${ownClasses}`)

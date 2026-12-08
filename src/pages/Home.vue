@@ -584,6 +584,22 @@ async function finishChallenge(cancelled: boolean) {
   track('action', cancelled ? 'quiet_challenge_cancel' : 'quiet_challenge_done', String(c.overCount))
 }
 
+// 安静达成后记一次班级荣誉（老师确认才记，不自动）
+async function saveAchievement() {
+  if (!currentClass.value || !challengeResult.value) return
+  try {
+    await api.post('/noise/achievements', {
+      classId: currentClass.value.id,
+      kind: 'quiet',
+      title: '安静小达人',
+      note: `安静挑战 ${challengeLeft.value ? Math.round(challengeLeft.value / 60) : ''} 分钟全程达成`
+    })
+    toast.success('已记入班级荣誉')
+  } catch (e: any) {
+    toast.error(e?.response?.data?.error || '记录失败')
+  }
+}
+
 // 挑战完成后老师手动给全班加分（不自动加分是设计边界）
 async function awardQuietClass() {
   if (!currentClass.value || !students.value.length) return
@@ -2805,6 +2821,8 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
             <div class="flex gap-2 mt-2">
               <button v-if="challengeResult.overCount === 0" @click="awardQuietClass"
                       class="px-3 py-2 rounded-xl text-sm bg-emerald-500 text-white">给全班各加 1 分</button>
+              <button v-if="challengeResult.overCount === 0" @click="saveAchievement"
+                      class="px-3 py-2 rounded-xl text-sm bg-white text-emerald-600 border border-emerald-200">记一次班级荣誉</button>
               <button @click="challengeResult = null" class="px-3 py-2 rounded-xl text-sm bg-white text-gray-500">关闭</button>
             </div>
           </div>
