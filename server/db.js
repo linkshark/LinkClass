@@ -287,6 +287,36 @@ export function initDb() {
       updated_at INTEGER
     );
 
+    -- 班级噪音事件（只记录音量统计，不含任何音频数据）
+    CREATE TABLE IF NOT EXISTS noise_events (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      ended_at INTEGER,
+      duration_ms INTEGER DEFAULT 0,
+      max_level INTEGER DEFAULT 0,     -- 0-100
+      avg_level INTEGER DEFAULT 0,
+      threshold INTEGER DEFAULT 0,
+      source TEXT DEFAULT 'screen',    -- screen|admin|challenge
+      note TEXT,
+      created_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_noise_class ON noise_events(class_id, started_at);
+
+    -- 安静挑战记录
+    CREATE TABLE IF NOT EXISTS quiet_challenges (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      ended_at INTEGER,
+      target_seconds INTEGER NOT NULL,
+      over_count INTEGER DEFAULT 0,    -- 超标次数
+      max_level INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'running',   -- running|done|cancelled
+      created_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_quiet_class ON quiet_challenges(class_id, started_at);
+
     -- 配置表（key-value，存等级配置等）
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,

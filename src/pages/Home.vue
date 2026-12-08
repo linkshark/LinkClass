@@ -11,6 +11,7 @@ import { useToast } from '@/composables/useToast'
 import { useAuth } from '@/composables/useAuth'
 import { useRealtime, type ScoreEvent } from '@/composables/useRealtime'
 import { track } from '@/utils/telemetry'
+import { NoiseStateMachine, startMicrophoneSampler, playChime, classify as classifyNoise, type NoiseState, type SamplerHandle } from '@/utils/noiseMeter'
 import { unlockAudio, playScoreUp, playScoreDown, playLevelUp, playGraduated } from '@/utils/sfx'
 
 // Types
@@ -410,6 +411,197 @@ async function careBatch(n = 5) {
     await careOne(stu)
   }
   toast.success(`已给 ${picked.map((p) => p.name).join('、')} 各补一次关注`)
+}
+
+// ---------------- 课堂噪音计（只测音量，不录音） ----------------
+const showNoise = ref(false)
+const noiseLevel = ref(0)
+const noiseState = ref<NoiseState>('quiet')
+const noiseRunning = ref(false)
+const noiseError = ref('')
+const noiseThreshold = ref(62)
+const noiseChime = ref(true)
+const noiseAutoRecord = ref(true)
+const noisePeak = ref(0)
+let noiseSampler: SamplerHandle | null = null
+let noiseMachine: NoiseStateMachine | null = null
+let noiseTimer: number | undefined
+
+// 安静挑战
+const challenge = ref<{ id: string; targetSeconds: number; endsAt: number; overCount: number; maxLevel: number } | null>(null)
+const challengeLeft = ref(0)
+const challengeResult = ref<{ overCount: number; maxLevel: number } | null>(null)
+let challengeTicker: number | undefined
+
+async function loadNoiseSettings() {
+  if (!currentClass.value) return
+  try {
+    const res = await api.get(`/noise/settings/${currentClass.value.id}`)
+    const st = res.data.settings || {}
+    noiseThreshold.value = Number(st.threshold) || 62
+    noiseChime.value = !!st.chime
+    noiseAutoRecord.value = !!st.autoRecord
+  } catch { /* 用默认值 */ }
+}
+
+async function openNoise() {
+  showNoise.value = true
+  await loadNoiseSettings()
+}
+
+// 演示模式：不占用麦克风，用一条模拟曲线走一遍界面（老师想先看看效果、或设备没麦克风时用）
+let demoTimer: number | undefined
+function startNoiseDemo() {
+  stopNoise()
+  noiseRunning.value = true
+  noiseMachine = new NoiseStateMachine({ threshold: noiseThreshold.value, sustainMs: 4000, releaseMs: 1500 })
+  let t = 0
+  demoTimer = window.setInterval(() => {
+    t += 1
+    // 30 秒一循环：安静 → 逐渐变吵 → 回落
+    const phase = (t % 60) / 60
+    const base = 24 + Math.sin(phase * Math.PI * 2) * 22 + (phase > 0.45 && phase < 0.7 ? 28 : 0)
+    const jitter = (Math.random() - 0.5) * 8
+    noiseLevel.value = Math.max(0, Math.min(100, Math.round(base + jitter)))
+    noisePeak.value = Math.max(noisePeak.value, noiseLevel.value)
+    noiseState.value = classifyNoise(noiseLevel.value, noiseThreshold.value, noiseState.value)
+    if (!noiseMachine) return
+    const action = noiseMachine.push(noiseLevel.value, Date.now())
+    if (action?.type === 'loudStart') {
+      if (noiseChime.value) playChime()
+      if (challenge.value) challenge.value.overCount += 1
+    } else if (action?.type === 'loudEnd' && action.event) {
+      if (challenge.value) challenge.value.maxLevel = Math.max(challenge.value.maxLevel, action.event.maxLevel)
+    }
+  }, 400)
+}
+
+async function startNoise() {
+  if (demoTimer) { window.clearInterval(demoTimer); demoTimer = undefined }
+  noiseError.value = ''
+  try {
+    noiseMachine = new NoiseStateMachine({
+      threshold: noiseThreshold.value,
+      sustainMs: 4000,
+      releaseMs: 1500
+    })
+    noiseSampler = await startMicrophoneSampler((lv) => {
+      noiseLevel.value = Math.round(lv)
+      noisePeak.value = Math.max(noisePeak.value, noiseLevel.value)
+      noiseState.value = classifyNoise(noiseLevel.value, noiseThreshold.value, noiseState.value)
+    }, 120)
+    noiseRunning.value = true
+    noiseTimer = window.setInterval(() => {
+      if (!noiseMachine) return
+      const action = noiseMachine.push(noiseLevel.value, Date.now())
+      if (action?.type === 'loudStart') {
+        if (noiseChime.value) playChime()
+        if (challenge.value) challenge.value.overCount += 1
+      } else if (action?.type === 'loudEnd' && action.event) {
+        if (challenge.value) challenge.value.maxLevel = Math.max(challenge.value.maxLevel, action.event.maxLevel)
+        if (noiseAutoRecord.value) recordNoiseEvent(action.event, challenge.value ? 'challenge' : 'screen')
+      }
+    }, 250)
+  } catch (e: any) {
+    const name = e?.name || ''
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      noiseError.value = '麦克风权限被拒绝：点地址栏左侧图标 → 允许麦克风 → 再点开始'
+    } else if (name === 'NotFoundError') {
+      noiseError.value = '没找到麦克风设备'
+    } else {
+      noiseError.value = e?.message || '无法启动麦克风'
+    }
+  }
+}
+
+function stopNoise() {
+  noiseRunning.value = false
+  if (demoTimer) { window.clearInterval(demoTimer); demoTimer = undefined }
+  if (noiseTimer) { window.clearInterval(noiseTimer); noiseTimer = undefined }
+  if (noiseSampler) { noiseSampler.stop(); noiseSampler = null }
+  noiseMachine = null
+  noiseLevel.value = 0
+  noiseState.value = 'quiet'
+}
+
+async function recordNoiseEvent(ev: any, source: string) {
+  if (!currentClass.value) return
+  try {
+    await api.post('/noise/events', {
+      classId: currentClass.value.id,
+      startedAt: ev.startedAt,
+      endedAt: ev.endedAt,
+      maxLevel: ev.maxLevel,
+      avgLevel: ev.samples ? Math.round(ev.sumLevel / ev.samples) : ev.maxLevel,
+      threshold: ev.threshold,
+      source
+    })
+  } catch { /* 静默 */ }
+}
+
+async function startChallenge(minutes: number) {
+  if (!currentClass.value) return
+  try {
+    if (!noiseRunning.value) await startNoise()
+    const targetSeconds = minutes * 60
+    const res = await api.post(`/noise/challenge/${currentClass.value.id}/start`, { targetSeconds })
+    challenge.value = {
+      id: res.data.challenge.id,
+      targetSeconds,
+      endsAt: Date.now() + targetSeconds * 1000,
+      overCount: 0,
+      maxLevel: 0
+    }
+    challengeResult.value = null
+    if (challengeTicker) window.clearInterval(challengeTicker)
+    challengeTicker = window.setInterval(() => {
+      if (!challenge.value) return
+      const left = Math.max(0, Math.round((challenge.value.endsAt - Date.now()) / 1000))
+      challengeLeft.value = left
+      if (left <= 0) finishChallenge(false)
+    }, 500)
+    track('action', 'quiet_challenge_start', String(minutes))
+  } catch {
+    toast.error('开始安静挑战失败')
+  }
+}
+
+async function finishChallenge(cancelled: boolean) {
+  if (!challenge.value) return
+  const c = challenge.value
+  if (challengeTicker) { window.clearInterval(challengeTicker); challengeTicker = undefined }
+  try {
+    await api.post(`/noise/challenge/${c.id}/finish`, {
+      overCount: c.overCount,
+      maxLevel: c.maxLevel || noisePeak.value,
+      cancelled
+    })
+  } catch { /* 静默 */ }
+  challengeResult.value = { overCount: c.overCount, maxLevel: c.maxLevel || noisePeak.value }
+  challenge.value = null
+  challengeLeft.value = 0
+  stopNoise()
+  track('action', cancelled ? 'quiet_challenge_cancel' : 'quiet_challenge_done', String(c.overCount))
+}
+
+// 挑战完成后老师手动给全班加分（不自动加分是设计边界）
+async function awardQuietClass() {
+  if (!currentClass.value || !students.value.length) return
+  const ids = students.value.filter((s) => !isDemoStudent(s)).map((s) => s.id)
+  if (!ids.length) return
+  try {
+    await api.post('/admin/evaluate-batch', {
+      classId: currentClass.value.id,
+      studentIds: ids,
+      points: 1,
+      reason: '安静挑战达成',
+      category: '行为'
+    })
+    toast.success(`已给全班 ${ids.length} 人各加 1 分`)
+    challengeResult.value = null
+  } catch (e: any) {
+    toast.error(e?.response?.data?.error || '加分失败')
+  }
 }
 
 // 今日考勤角标（迟到/请假/缺勤才显示）
@@ -1815,6 +2007,15 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
           📋 {{ attendanceText }}
         </button>
 
+        <!-- 课堂噪音计 -->
+        <button
+          @click="openNoise"
+          class="px-3 py-1.5 rounded-lg text-sm bg-white/95 hover:bg-white shadow-md transition-all font-medium"
+          title="课堂噪音计"
+        >
+          🔇<span class="hidden sm:inline"> 噪音</span>
+        </button>
+
         <!-- 教师后台入口（管理学生/看数据/出报告） -->
         <router-link
           to="/admin"
@@ -2522,6 +2723,95 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
               </div>
             </div>
           </template>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- 课堂噪音计 -->
+    <Transition name="modal">
+      <div v-if="showNoise" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" @click.self="showNoise = false; stopNoise()">
+        <div class="bg-white rounded-3xl p-6 w-full max-w-lg shadow-2xl animate-scale-in">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xl font-bold flex items-center gap-2"><span class="text-2xl">🔇</span> 课堂噪音计</h3>
+            <button @click="showNoise = false; stopNoise()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500">×</button>
+          </div>
+
+          <!-- 指针 -->
+          <div class="flex items-end gap-4 mb-3">
+            <div class="text-6xl font-black tabular-nums leading-none"
+                 :class="noiseState === 'loud' ? 'text-red-500' : noiseState === 'normal' ? 'text-amber-500' : 'text-emerald-500'">
+              {{ noiseLevel }}
+            </div>
+            <div class="flex-1">
+              <div class="h-5 bg-gray-100 rounded-full overflow-hidden relative">
+                <div class="h-full transition-all duration-200"
+                     :class="noiseState === 'loud' ? 'bg-red-500' : noiseState === 'normal' ? 'bg-amber-400' : 'bg-emerald-500'"
+                     :style="{ width: noiseLevel + '%' }"></div>
+                <div class="absolute top-0 bottom-0 w-0.5 bg-gray-400/70" :style="{ left: noiseThreshold + '%' }"></div>
+              </div>
+              <div class="flex justify-between text-[11px] text-gray-400 mt-1">
+                <span>安静</span><span>阈值 {{ noiseThreshold }}</span><span>吵</span>
+              </div>
+            </div>
+            <div class="text-center w-16">
+              <div class="text-sm font-bold" :class="noiseState === 'loud' ? 'text-red-500' : 'text-gray-700'">
+                {{ noiseState === 'loud' ? '有点吵' : noiseState === 'normal' ? '正常' : '很安静' }}
+              </div>
+              <div class="text-[11px] text-gray-400">峰值 {{ noisePeak }}</div>
+            </div>
+          </div>
+
+          <p v-if="noiseError" class="mb-3 text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">{{ noiseError }}</p>
+
+          <!-- 控制 -->
+          <div v-if="!challenge" class="flex flex-wrap gap-2">
+            <button v-if="!noiseRunning" @click="startNoise"
+                    class="px-4 py-2 rounded-xl text-sm bg-indigo-500 text-white font-medium">开始检测</button>
+            <button v-if="!noiseRunning" @click="startNoiseDemo"
+                    class="px-3 py-2 rounded-xl text-sm bg-gray-100 text-gray-500" title="不占用麦克风，先看看效果">演示</button>
+            <button v-else @click="stopNoise"
+                    class="px-4 py-2 rounded-xl text-sm bg-gray-100 text-gray-600">停止</button>
+            <span class="text-xs text-gray-400 self-center">安静挑战：</span>
+            <button @click="startChallenge(3)" :disabled="isGuest" :title="isGuest ? '需要教师模式' : ''"
+                    class="px-3 py-2 rounded-xl text-sm bg-amber-100 text-amber-700 disabled:opacity-40">3 分钟</button>
+            <button @click="startChallenge(5)" :disabled="isGuest" :title="isGuest ? '需要教师模式' : ''"
+                    class="px-3 py-2 rounded-xl text-sm bg-amber-100 text-amber-700 disabled:opacity-40">5 分钟</button>
+            <button @click="startChallenge(10)" :disabled="isGuest" :title="isGuest ? '需要教师模式' : ''"
+                    class="px-3 py-2 rounded-xl text-sm bg-amber-100 text-amber-700 disabled:opacity-40">10 分钟</button>
+            <button v-if="isGuest" @click="needTeacherAuth = true"
+                    class="px-3 py-2 rounded-xl text-sm bg-gray-100 text-gray-500">先进入教师模式</button>
+          </div>
+
+          <!-- 挑战进行中 -->
+          <div v-else class="rounded-2xl bg-amber-50 p-4">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm font-bold text-amber-700">安静挑战进行中</span>
+              <span class="text-xs text-amber-600">超标 {{ challenge.overCount }} 次</span>
+            </div>
+            <div class="text-4xl font-black text-amber-600 tabular-nums">
+              {{ String(Math.floor(challengeLeft / 60)).padStart(2, '0') }}:{{ String(challengeLeft % 60).padStart(2, '0') }}
+            </div>
+            <div class="flex gap-2 mt-3">
+              <button @click="finishChallenge(true)" class="px-3 py-2 rounded-xl text-sm bg-white text-gray-500">取消</button>
+              <button @click="finishChallenge(false)" class="px-3 py-2 rounded-xl text-sm bg-amber-500 text-white">提前结束</button>
+            </div>
+          </div>
+
+          <!-- 挑战结果 -->
+          <div v-if="challengeResult" class="mt-3 rounded-2xl bg-emerald-50 p-4">
+            <div class="text-sm font-bold text-emerald-700">
+              {{ challengeResult.overCount === 0 ? '🎉 全程很安静，达成挑战！' : `结束时共超标 ${challengeResult.overCount} 次` }}
+            </div>
+            <div class="flex gap-2 mt-2">
+              <button v-if="challengeResult.overCount === 0" @click="awardQuietClass"
+                      class="px-3 py-2 rounded-xl text-sm bg-emerald-500 text-white">给全班各加 1 分</button>
+              <button @click="challengeResult = null" class="px-3 py-2 rounded-xl text-sm bg-white text-gray-500">关闭</button>
+            </div>
+          </div>
+
+          <p class="mt-3 text-[11px] text-gray-400 leading-relaxed">
+            🔒 只分析音量大小，不录音、不上传声音；超标时可选提示音。加不加分由老师决定。
+          </p>
         </div>
       </div>
     </Transition>

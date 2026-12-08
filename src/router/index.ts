@@ -20,6 +20,7 @@ const router = createRouter({
         { path: 'workbench', name: 'admin-workbench', component: () => import('@/admin/AdminWorkbench.vue') },
         { path: 'students', name: 'admin-students', component: () => import('@/admin/AdminStudents.vue') },
         { path: 'roles', name: 'admin-roles', component: () => import('@/admin/AdminRoles.vue') },
+        { path: 'noise', name: 'admin-noise', component: () => import('@/admin/AdminNoise.vue') },
         { path: 'rewards', name: 'admin-rewards', component: () => import('@/admin/AdminRewards.vue') },
         { path: 'comms', name: 'admin-comms', component: () => import('@/admin/AdminComms.vue') },
         { path: 'ai-console', name: 'admin-ai-console', component: () => import('@/admin/AdminAiConsole.vue') },

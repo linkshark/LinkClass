@@ -38,6 +38,8 @@ export const deleteClassCascade = db.transaction((classId) => {
   db.prepare('DELETE FROM rewards WHERE class_id = ?').run(classId)
   db.prepare('DELETE FROM student_positions WHERE class_id = ?').run(classId)
   db.prepare('DELETE FROM ai_jobs WHERE class_id = ?').run(classId)
+  db.prepare('DELETE FROM noise_events WHERE class_id = ?').run(classId)
+  db.prepare('DELETE FROM quiet_challenges WHERE class_id = ?').run(classId)
   db.prepare('DELETE FROM share_links WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)').run(classId)
   db.prepare('DELETE FROM badges WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)').run(classId)
   db.prepare('DELETE FROM evaluation_records WHERE class_id = ?').run(classId)
