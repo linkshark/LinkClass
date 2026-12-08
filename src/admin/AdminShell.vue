@@ -19,6 +19,7 @@ const nav = [
   { path: '/admin', name: '总览', icon: '📊', group: '日常' },
   { path: '/admin/workbench', name: '今日工作台', icon: '☀️', group: '日常' },
   { path: '/admin/students', name: '学生管理', icon: '👥', group: '日常' },
+  { path: '/admin/import', name: '导入名单', icon: '📥', group: '日常' },
   { path: '/admin/comms', name: '家校沟通', icon: '💬', group: '日常' },
   { path: '/admin/groups', name: '小组', icon: '🧩', group: '班务' },
   { path: '/admin/roles', name: '班委职责', icon: '🎖️', group: '班务' },
@@ -43,6 +44,7 @@ const nav = [
 const activeName = computed(() => {
   // 学生全息视图是「学生管理」的子路由，但标题应显示档案，避免老师以为还在列表页
   if (route.name === 'admin-student-360') return '学生档案'
+  if (route.name === 'admin-student-report') return '成长报告'
   const hit = [...nav].reverse().find((n) => route.path === n.path || route.path.startsWith(n.path + '/'))
   return hit?.name || '总览'
 })

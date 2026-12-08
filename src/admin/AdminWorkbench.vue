@@ -76,7 +76,7 @@ const STATUS_STYLE: Record<string, string> = {
   absent: 'bg-rose-50 text-rose-600'
 }
 
-const { api, currentClassId, currentClass, loadClasses } = useAdmin()
+const { api, currentClassId, currentClass, classes, loadClasses } = useAdmin()
 const router = useRouter()
 
 const dateStr = ref('')
@@ -295,6 +295,50 @@ async function loadCoverage() {
   }
 }
 
+// 开学准备清单：按真实数据判断完成度（不靠"点过按钮"，避免假完成）
+const onboarding = ref<{ students: number; adopted: number; weekRecords: number; hasClass: boolean } | null>(null)
+const onboardingDismissed = ref(localStorage.getItem('onboarding-dismissed') === '1')
+
+const onboardingSteps = computed(() => {
+  const o = onboarding.value
+  const hasClass = !!o?.hasClass
+  const students = o?.students || 0
+  const adopted = o?.adopted || 0
+  const records = o?.weekRecords || 0
+  return [
+    { key: 'class', label: '建一个班级', done: hasClass, hint: '左上角选班级 → 系统设置里新建', to: '/admin/settings' },
+    { key: 'students', label: '导入学生名单', done: students >= 5, hint: `已有 ${students} 人（建议先导入全班）`, to: '/admin/import' },
+    { key: 'pets', label: '给孩子们领养宠物', done: adopted > 0, hint: `已领养 ${adopted} 人`, to: '/admin/students' },
+    { key: 'first', label: '在教室大屏加一次分', done: records > 0, hint: '本周已有记录', to: '/' }
+  ]
+})
+const onboardingDone = computed(() => onboardingSteps.value.every((s) => s.done))
+const showOnboarding = computed(() => !onboardingDismissed.value && !onboardingDone.value)
+
+function dismissOnboarding() {
+  onboardingDismissed.value = true
+  localStorage.setItem('onboarding-dismissed', '1')
+}
+
+async function loadOnboarding() {
+  if (!currentClassId.value) {
+    onboarding.value = { students: 0, adopted: 0, weekRecords: 0, hasClass: classes.value.length > 0 }
+    return
+  }
+  try {
+    const res = await api.get('/admin/overview/' + currentClassId.value)
+    const s = res.data.summary || {}
+    onboarding.value = {
+      students: Number(s.students) || 0,
+      adopted: Number(s.adopted) || 0,
+      weekRecords: Number(s.weekRecords) || 0,
+      hasClass: true
+    }
+  } catch {
+    onboarding.value = { students: 0, adopted: 0, weekRecords: 0, hasClass: classes.value.length > 0 }
+  }
+}
+
 const lastUpdated = ref('')
 function stampUpdated() {
   const d = new Date()
@@ -304,7 +348,7 @@ function stampUpdated() {
 
 function loadAll() {
   if (!currentClassId.value) return
-  Promise.all([loadAttendance(), loadDuty(), loadFollowups(), loadCoverage()])
+  Promise.all([loadAttendance(), loadDuty(), loadFollowups(), loadCoverage(), loadOnboarding()])
     .catch(() => { /* 各块内部已降级 */ })
     .finally(stampUpdated)
 }
@@ -333,6 +377,34 @@ watch(currentClassId, loadAll)
 
 <template>
   <div class="space-y-4">
+    <!-- 开学准备清单（按真实数据亮灯，可关闭） -->
+    <div v-if="showOnboarding" class="bg-gradient-to-r from-indigo-50 to-violet-50 rounded-2xl p-5 shadow-sm border border-indigo-100">
+      <div class="flex items-start justify-between mb-3">
+        <div>
+          <h2 class="font-bold text-indigo-900">开学准备清单</h2>
+          <p class="text-xs text-indigo-500/80 mt-0.5">四步做完，这个班就能正常用了</p>
+        </div>
+        <button @click="dismissOnboarding" class="text-xs text-indigo-400 hover:text-indigo-600">不再显示</button>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-2">
+        <router-link
+          v-for="s in onboardingSteps"
+          :key="s.key"
+          :to="s.to"
+          class="flex items-center gap-3 rounded-xl bg-white/80 px-3 py-2.5 hover:bg-white transition-colors"
+        >
+          <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold"
+                :class="s.done ? 'bg-emerald-500 text-white' : 'bg-indigo-100 text-indigo-500'">
+            {{ s.done ? '✓' : '·' }}
+          </span>
+          <span class="flex-1">
+            <span class="block text-sm font-medium" :class="s.done ? 'text-slate-400 line-through' : 'text-slate-700'">{{ s.label }}</span>
+            <span class="block text-[11px] text-slate-400">{{ s.hint }}</span>
+          </span>
+        </router-link>
+      </div>
+    </div>
+
     <!-- 顶部 -->
     <div class="bg-white rounded-2xl p-5 shadow-sm">
       <div class="flex flex-wrap items-end gap-2">
