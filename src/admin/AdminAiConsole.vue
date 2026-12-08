@@ -281,6 +281,7 @@ const tone = ref('温和')
 const generating = ref(false)
 const generateError = ref('')
 const commentResults = ref<CommentResult[]>([])
+const genMeta = ref<{ model: string; ms: number } | null>(null)
 const savingAll = ref(false)
 const savingId = ref('')
 
@@ -342,7 +343,9 @@ async function generateComments() {
     )
     const d = (res && res.data) || {}
     if (typeof d.configured === 'boolean') aiConfigured.value = d.configured
+    const startedAt = Date.now()
     const list = Array.isArray(d.results) ? d.results : []
+    genMeta.value = { model: String(d.model || 'local'), ms: Date.now() - startedAt }
     commentResults.value = list.map((r: any) => ({
       studentId: String(r.studentId || ''),
       name: String(r.name || ''),

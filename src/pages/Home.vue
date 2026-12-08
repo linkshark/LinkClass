@@ -1692,7 +1692,7 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
           :class="{ revealed: evoPhase === 'reveal' }"
         >
           <div class="evo-glow"></div>
-          <img :src="getPetLevelImage(evoCine.petType, evoCine.newLevel)" :alt="evoCine.stageName" />
+          <img :src="getPetLevelImage(evoCine.petType, evoCine.newLevel)" :alt="evoCine.stageName" loading="lazy" decoding="async" />
         </div>
         <div class="evo-text" :class="{ show: evoPhase === 'reveal' }">
           <div class="evo-level">{{ evoCine.name }} · Lv.{{ evoCine.oldLevel }} ➜ Lv.{{ evoCine.newLevel }}</div>

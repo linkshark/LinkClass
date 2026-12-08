@@ -41,7 +41,7 @@ const shownGroups = computed(() =>
       <div class="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-2">
         <button v-for="p in g.pets" :key="p.id" @click="detail = p"
                 class="rounded-xl border border-slate-100 p-2 hover:border-indigo-300 text-center">
-          <img :src="getPetLevelImage(p.id, 1)" class="w-full aspect-square object-contain" alt="" />
+          <img :src="getPetLevelImage(p.id, 1)" class="w-full aspect-square object-contain" alt="" loading="lazy" decoding="async" />
           <div class="text-xs text-slate-700 truncate">{{ p.name }}</div>
           <div class="text-[10px] text-slate-400">{{ (p as any).rarity }}</div>
         </button>
@@ -57,7 +57,7 @@ const shownGroups = computed(() =>
         </div>
         <div class="grid grid-cols-4 sm:grid-cols-8 gap-2">
           <div v-for="lv in 8" :key="lv" class="rounded-xl bg-slate-50 p-2 text-center">
-            <img :src="getPetLevelImage(detail.id, lv)" class="w-full aspect-square object-contain" alt="" />
+            <img :src="getPetLevelImage(detail.id, lv)" class="w-full aspect-square object-contain" alt="" loading="lazy" decoding="async" />
             <div class="text-[11px] font-medium text-slate-700 truncate">{{ getStageName(detail.id, lv) }}</div>
             <div class="text-[10px] text-slate-400">Lv.{{ lv }}</div>
           </div>

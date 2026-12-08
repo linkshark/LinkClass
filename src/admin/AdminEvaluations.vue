@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirm as confirmUi } from '@/composables/useConfirm'
 import { ref, onMounted, watch, computed } from 'vue'
 import { useAdmin, fmtDateTime } from '@/admin/useAdmin'
 import { useToast } from '@/composables/useToast'
@@ -49,7 +50,7 @@ watch(page, loadRecords)
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 
 async function undo(rec: any) {
-  if (!window.confirm(`撤回「${rec.student_name} · ${rec.reason} ${rec.points > 0 ? '+' : ''}${rec.points}」？`)) return
+  if (!(await confirmUi({ message: `撤回「${rec.student_name} · ${rec.reason} ${rec.points > 0 ? '+' : ''}${rec.points}」？`, confirmText: '撤回' }))) return
   try {
     await api.delete(`/evaluations/${rec.id}`)
     toast.success('已撤回')
@@ -69,7 +70,7 @@ async function addRule() {
 }
 
 async function removeRule(r: any) {
-  if (!window.confirm(`删除规则「${r.name}」？（历史记录不受影响）`)) return
+  if (!(await confirmUi({ message: `删除规则「${r.name}」？（历史记录不受影响）`, danger: true, confirmText: '删除' }))) return
   try {
     await api.delete(`/rules/${r.id}`)
     toast.success('已删除')

@@ -243,7 +243,7 @@ async function exportCsv() {
             </td>
             <td class="px-3 py-2">
               <div v-if="s.petType" class="flex items-center gap-2">
-                <img :src="getPetLevelImage(s.petType, s.level)" class="w-8 h-8 object-contain" alt="" />
+                <img :src="getPetLevelImage(s.petType, s.level)" class="w-8 h-8 object-contain" alt="" loading="lazy" decoding="async" />
                 <div>
                   <div class="text-slate-700">{{ s.petName }} <span class="text-xs text-slate-400">Lv.{{ s.level }}</span></div>
                   <div class="text-[11px] text-slate-400">{{ s.stage }}</div>
@@ -252,7 +252,7 @@ async function exportCsv() {
               <span v-else class="text-xs text-slate-400">未领养</span>
             </td>
             <td class="px-3 py-2 text-right font-medium">{{ s.totalPoints }}</td>
-            <td class="px-3 py-2 text-right" :class="s.weekPoints > 0 ? 'text-emerald-600 font-medium' : 'text-slate-400'">
+            <td class="px-3 py-2 text-right" :class="s.weekPoints > 0 ? 'text-emerald-600 font-medium' : (s.weekPoints < 0 ? 'text-red-500 font-medium' : 'text-slate-400')">
               {{ s.weekPoints > 0 ? '+' : '' }}{{ s.weekPoints }}
             </td>
             <td class="px-3 py-2 text-right text-xs text-slate-400">{{ daysAgoText(s.daysSince) }}</td>
@@ -312,7 +312,7 @@ async function exportCsv() {
         <div class="grid grid-cols-3 sm:grid-cols-5 gap-2">
           <button v-for="p in petChoices" :key="p.id" @click="choosePet(p.id)"
                   class="rounded-xl border border-slate-100 p-2 hover:border-indigo-300 text-center">
-            <img :src="getPetLevelImage(p.id, 1)" class="w-full aspect-square object-contain" alt="" />
+            <img :src="getPetLevelImage(p.id, 1)" class="w-full aspect-square object-contain" alt="" loading="lazy" decoding="async" />
             <div class="text-xs text-slate-700 truncate">{{ p.name }}</div>
             <div class="text-[10px] text-slate-400">{{ (p as any).rarity }}</div>
           </button>

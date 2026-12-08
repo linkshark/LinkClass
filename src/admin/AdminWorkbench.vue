@@ -295,12 +295,18 @@ async function loadCoverage() {
   }
 }
 
+const lastUpdated = ref('')
+function stampUpdated() {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  lastUpdated.value = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 function loadAll() {
   if (!currentClassId.value) return
-  loadAttendance()
-  loadDuty()
-  loadFollowups()
-  loadCoverage()
+  Promise.all([loadAttendance(), loadDuty(), loadFollowups(), loadCoverage()])
+    .catch(() => { /* 各块内部已降级 */ })
+    .finally(stampUpdated)
 }
 
 function go(path: string) {
@@ -336,6 +342,7 @@ watch(currentClassId, loadAll)
             {{ className || '未选择班级' }}<span v-if="dateLabel"> · {{ dateLabel }}</span>
           </p>
         </div>
+        <span v-if="lastUpdated" class="text-[11px] text-slate-400 mr-1">更新于 {{ lastUpdated }}</span>
         <button @click="loadAll" class="px-3 py-2 rounded-xl text-xs bg-slate-100 text-slate-600">刷新</button>
       </div>
     </div>

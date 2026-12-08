@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirm as confirmUi } from '@/composables/useConfirm'
 // 班级记事（工作留痕）：时间线浏览 + 类型筛选 + 搜索 + 新建/编辑弹窗
 // 复用 useAdmin（班级上下文 + api）与 useToast，风格对齐 AdminStudents.vue。
 import { ref, computed, onMounted, watch } from 'vue'
@@ -206,7 +207,7 @@ async function save() {
 
 async function removeNote() {
   if (!editingId.value || busy.value) return
-  if (!window.confirm('确定删除这条记录？删除后不可恢复。')) return
+  if (!(await confirmUi({ message: '确定删除这条记录？删除后不可恢复。', danger: true, confirmText: '删除' }))) return
   busy.value = true
   try {
     await api.delete(`/notes/${editingId.value}`)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirm as confirmUi } from '@/composables/useConfirm'
 // 系统健康：把前端上报的自检数据变成老师/管理员看得懂的体检报告
 import { ref, onMounted, computed } from 'vue'
 import { useAdmin, fmtDateTime } from '@/admin/useAdmin'
@@ -37,7 +38,7 @@ const actions = computed(() => data.value?.topActions || [])
 const ws = computed(() => data.value?.wsEvents || [])
 
 async function purge() {
-  if (!window.confirm('清理 30 天前的自检数据？不影响任何教学数据。')) return
+  if (!(await confirmUi({ message: '清理 30 天前的自检数据？不影响任何教学数据。', confirmText: '清理' }))) return
   try {
     const res = await api.post('/metrics/purge', { keepDays: 30 })
     toast.success(`已清理 ${res.data.removed} 条旧记录`)

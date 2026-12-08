@@ -40,6 +40,8 @@ const nav = [
 ]
 
 const activeName = computed(() => {
+  // 学生全息视图是「学生管理」的子路由，但标题应显示档案，避免老师以为还在列表页
+  if (route.name === 'admin-student-360') return '学生档案'
   const hit = [...nav].reverse().find((n) => route.path === n.path || route.path.startsWith(n.path + '/'))
   return hit?.name || '总览'
 })
@@ -98,7 +100,7 @@ watch(isGuest, (guest) => {
             </div>
           </div>
 
-          <nav class="flex-1 py-3">
+          <nav class="flex-1 py-3 overflow-y-auto">
             <template v-for="(item, idx) in nav" :key="item.path">
               <div v-if="idx === 0 || nav[idx - 1].group !== item.group"
                    class="px-5 pt-3 pb-1 text-[10px] tracking-wider text-slate-500">{{ item.group }}</div>
