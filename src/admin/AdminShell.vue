@@ -8,7 +8,7 @@ import { useAuth } from '@/composables/useAuth'
 import AuthModal from '@/components/AuthModal.vue'
 
 const { classes, currentClassId, loadClasses, selectClass } = useAdmin()
-const { isGuest, logout } = useAuth()
+const { isGuest, isAdmin, logout } = useAuth()
 
 const showAuth = ref(false)
 const booting = ref(true)
@@ -37,9 +37,12 @@ const nav = [
   { path: '/admin/gallery', name: '宠物图鉴', icon: '🐾', group: '档案' },
   { path: '/admin/undo', name: '撤销中心', icon: '↩️', group: '系统' },
   { path: '/admin/teachers', name: '协作者', icon: '🧑‍🏫', group: '系统' },
+  { path: '/admin/users', name: '用户管理', icon: '🛡️', group: '系统', adminOnly: true },
   { path: '/admin/health', name: '系统健康', icon: '🩺', group: '系统' },
   { path: '/admin/settings', name: '系统设置', icon: '⚙️', group: '系统' }
 ]
+
+const visibleNav = computed(() => nav.filter((n: any) => !n.adminOnly || isAdmin.value))
 
 const activeName = computed(() => {
   // 学生全息视图是「学生管理」的子路由，但标题应显示档案，避免老师以为还在列表页
@@ -104,8 +107,8 @@ watch(isGuest, (guest) => {
           </div>
 
           <nav class="flex-1 py-3 overflow-y-auto">
-            <template v-for="(item, idx) in nav" :key="item.path">
-              <div v-if="idx === 0 || nav[idx - 1].group !== item.group"
+            <template v-for="(item, idx) in visibleNav" :key="item.path">
+              <div v-if="idx === 0 || visibleNav[idx - 1].group !== item.group"
                    class="px-5 pt-3 pb-1 text-[10px] tracking-wider text-slate-500">{{ item.group }}</div>
             <router-link
               :to="item.path"
@@ -144,8 +147,9 @@ watch(isGuest, (guest) => {
                   <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
                 </select>
                 <span v-else class="text-sm text-slate-400">还没有班级</span>
-                <span class="hidden sm:inline-flex items-center gap-1 text-xs text-emerald-600 bg-emerald-50 px-2 py-1 rounded-full">
-                  ● 教师模式
+                <span class="hidden sm:inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full"
+                      :class="isAdmin ? 'text-amber-700 bg-amber-50' : 'text-emerald-600 bg-emerald-50'">
+                  {{ isAdmin ? '● 管理员' : '● 教师模式' }}
                 </span>
               </div>
             </div>

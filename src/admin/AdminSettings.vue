@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { confirm as confirmUi } from '@/composables/useConfirm'
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { useAdmin } from '@/admin/useAdmin'
 import { useToast } from '@/composables/useToast'
 
@@ -196,6 +196,143 @@ async function onRestoreFile(e: Event) {
     toast.error(err?.response?.data?.error || '恢复失败')
   } finally { input.value = '' }
 }
+
+// ---------- 发件邮箱（SMTP）----------
+const mailLoading = ref(true)
+const mailForbidden = ref(false)
+const mailPresets = ref<any[]>([])
+const mailConfig = ref<any>(null)
+const mailForm = ref({ host: '', port: 587, secure: false, user: '', pass: '', from: '', fromName: '' })
+const mailTestTo = ref('')
+const mailTesting = ref(false)
+const mailSaving = ref(false)
+const mailTestResult = ref<any>(null)
+
+function mailErrMsg(e: any, fallback: string): string {
+  const d = e && e.response && e.response.data
+  if (d && d.error) return String(d.error)
+  return fallback
+}
+
+function applyMailConfig(cfg: any) {
+  mailConfig.value = cfg || null
+  mailForm.value = {
+    host: (cfg && cfg.host) || '',
+    port: (cfg && cfg.port) || 587,
+    secure: !!(cfg && cfg.secure),
+    user: (cfg && cfg.user) || '',
+    pass: '',
+    from: (cfg && cfg.from) || '',
+    fromName: (cfg && cfg.fromName) || ''
+  }
+  if (!mailTestTo.value && cfg && cfg.from) mailTestTo.value = cfg.from
+}
+
+async function loadMail() {
+  mailLoading.value = true
+  mailForbidden.value = false
+  try {
+    const [pRes, cRes] = await Promise.all([api.get('/mail/presets'), api.get('/mail/config')])
+    mailPresets.value = pRes.data.presets || []
+    applyMailConfig(cRes.data)
+  } catch (e: any) {
+    if (e && e.response && e.response.status === 403) {
+      mailForbidden.value = true
+    } else {
+      toast.error(mailErrMsg(e, '发件邮箱配置加载失败'))
+    }
+  } finally {
+    mailLoading.value = false
+  }
+}
+
+// 当前填写的服务器地址命中哪个预设（用来显示该服务商的说明与"去设置"链接）
+const mailPresetNote = computed(() => {
+  for (const p of mailPresets.value) {
+    if (p && p.host && p.host === mailForm.value.host) return p
+  }
+  return null
+})
+
+function pickMailPreset(p: any) {
+  mailForm.value.host = p.host || ''
+  mailForm.value.port = p.port || 587
+  mailForm.value.secure = !!p.secure
+  mailTestResult.value = null
+}
+
+async function testMail() {
+  const to = (mailTestTo.value || mailForm.value.from || '').trim()
+  if (!to) return toast.error('先填收件邮箱')
+  if (!mailConfig.value?.configured && !mailForm.value.pass) {
+    return toast.error('先保存配置再测试，或直接填写授权码/应用密码')
+  }
+  mailTesting.value = true
+  mailTestResult.value = null
+  try {
+    const res = await api.post('/mail/test', { to })
+    const r = res.data || {}
+    if (r.ok) {
+      mailTestResult.value = { ok: true, text: `✓ 已发送 ${(Number(r.latencyMs || 0) / 1000).toFixed(1)}s` }
+      toast.success('测试邮件已发送')
+    } else {
+      mailTestResult.value = { ok: false, text: r.error || '发送失败' }
+      toast.error(r.error || '发送失败')
+    }
+  } catch (e: any) {
+    const msg = mailErrMsg(e, '发送失败')
+    mailTestResult.value = { ok: false, text: msg }
+    toast.error(msg)
+  } finally {
+    mailTesting.value = false
+  }
+}
+
+async function saveMail() {
+  if (!mailForm.value.host.trim()) return toast.error('请填写服务器地址')
+  if (!mailForm.value.user.trim()) return toast.error('请填写账号')
+  if (!mailForm.value.from.trim()) return toast.error('请填写发件人地址')
+  if (!mailConfig.value?.configured && !mailForm.value.pass) {
+    return toast.error('首次配置需要填写授权码/应用密码')
+  }
+  mailSaving.value = true
+  try {
+    const res = await api.put('/mail/config', {
+      host: mailForm.value.host.trim(),
+      port: Number(mailForm.value.port) || 587,
+      secure: mailForm.value.secure,
+      user: mailForm.value.user.trim(),
+      pass: mailForm.value.pass || undefined,
+      from: mailForm.value.from.trim(),
+      fromName: (mailForm.value.fromName || '').trim()
+    })
+    applyMailConfig(res.data.config)
+    const cfg = res.data.config || {}
+    if (!mailTestTo.value) mailTestTo.value = cfg.from || ''
+    toast.success('发件邮箱已保存')
+  } catch (e: any) {
+    toast.error(mailErrMsg(e, '保存失败'))
+  } finally {
+    mailSaving.value = false
+  }
+}
+
+async function clearMail() {
+  if (!await confirmUi('清除发件邮箱配置？清除后系统将无法发送任何邮件（注册验证、周报等）。')) return
+  mailSaving.value = true
+  try {
+    const res = await api.delete('/mail/config')
+    applyMailConfig(res.data.config)
+    mailTestResult.value = null
+    toast.success('已清除发件邮箱配置')
+  } catch (e: any) {
+    toast.error(mailErrMsg(e, '清除失败'))
+  } finally {
+    mailSaving.value = false
+  }
+}
+
+onMounted(loadMail)
 </script>
 
 <template>
@@ -343,6 +480,121 @@ async function onRestoreFile(e: Event) {
         <li>· 教室大屏用同一份数据：<code class="text-xs bg-slate-100 px-1 rounded">/pet-garden/</code></li>
         <li>· 家长周报链接 7 天自动失效，只显示单个孩子。</li>
       </ul>
+    </div>
+
+    <!-- 发件邮箱（SMTP） -->
+    <div class="bg-white rounded-2xl p-5 shadow-sm">
+      <div class="flex flex-wrap items-center gap-2 mb-1">
+        <h2 class="font-bold">发件邮箱（SMTP）</h2>
+        <span v-if="mailConfig?.configured" class="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600">
+          已配置 · {{ mailConfig.from }}
+        </span>
+        <span v-else class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">未配置</span>
+        <button v-if="mailConfig?.configured" @click="clearMail" :disabled="mailSaving"
+                class="ml-auto text-xs text-slate-400 hover:text-red-500 disabled:opacity-40">清除配置</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-3">
+        系统用它发送注册验证、家长周报等邮件。只保存在这台服务器上，不会外传。
+      </p>
+
+      <div class="text-[11px] bg-amber-50 text-amber-700 rounded-xl px-3 py-2 mb-3 leading-relaxed">
+        <b>密码不是邮箱登录密码</b>：Outlook 需要「应用密码」；QQ / 163 需要「授权码」
+        （先在邮箱网页版设置里开启 SMTP 服务，再生成授权码）。
+      </div>
+
+      <!-- 非管理员 -->
+      <div v-if="mailForbidden" class="text-xs bg-slate-50 text-slate-500 rounded-xl px-3 py-2">
+        仅管理员可访问（请用管理员账号登录）——当前账号只能查看其它设置。
+      </div>
+
+      <div v-else-if="mailLoading" class="text-xs text-slate-400">加载中…</div>
+
+      <div v-else class="space-y-3">
+        <!-- 服务商预设 -->
+        <div>
+          <div class="text-xs text-slate-500 mb-1.5">常用服务商（点一下自动填服务器/端口/加密）</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button v-for="p in mailPresets" :key="p.id" @click="pickMailPreset(p)"
+                    class="px-2.5 py-1 rounded-lg text-xs border"
+                    :class="mailForm.host === p.host ? 'border-indigo-400 bg-indigo-50 text-indigo-600' : 'border-slate-200 text-slate-600 hover:border-slate-300'">
+              {{ p.name }}
+            </button>
+          </div>
+          <p v-if="mailPresetNote" class="text-[11px] text-slate-400 mt-1 leading-relaxed">
+            {{ mailPresetNote.note }}
+            <a v-if="mailPresetNote.signup" :href="mailPresetNote.signup" target="_blank"
+               class="text-indigo-500 underline ml-1">去设置 →</a>
+          </p>
+        </div>
+
+        <!-- 表单 -->
+        <div class="grid sm:grid-cols-2 gap-2">
+          <label class="text-xs text-slate-500">
+            服务器地址
+            <input v-model="mailForm.host" placeholder="smtp.qq.com"
+                   class="mt-1 w-full border rounded-lg px-3 py-2 text-sm" />
+          </label>
+          <label class="text-xs text-slate-500">
+            端口
+            <input v-model.number="mailForm.port" type="number" placeholder="587"
+                   class="mt-1 w-full border rounded-lg px-3 py-2 text-sm" />
+          </label>
+          <label class="text-xs text-slate-500">
+            账号（完整邮箱）
+            <input v-model="mailForm.user" placeholder="name@qq.com"
+                   class="mt-1 w-full border rounded-lg px-3 py-2 text-sm" />
+          </label>
+          <label class="text-xs text-slate-500">
+            授权码 / 应用密码
+            <input v-model="mailForm.pass" type="password" autocomplete="new-password"
+                   :placeholder="mailConfig?.passMasked ? '已保存 ' + mailConfig.passMasked + '（留空不修改）' : '粘贴授权码 / 应用密码'"
+                   class="mt-1 w-full border rounded-lg px-3 py-2 text-sm" />
+          </label>
+          <label class="text-xs text-slate-500">
+            发件人地址
+            <input v-model="mailForm.from" placeholder="name@qq.com"
+                   class="mt-1 w-full border rounded-lg px-3 py-2 text-sm" />
+          </label>
+          <label class="text-xs text-slate-500">
+            发件人名称
+            <input v-model="mailForm.fromName" placeholder="班级管理平台"
+                   class="mt-1 w-full border rounded-lg px-3 py-2 text-sm" />
+          </label>
+        </div>
+
+        <!-- 加密开关 -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" @click="mailForm.secure = !mailForm.secure"
+                  class="px-3 py-1.5 rounded-lg text-xs border"
+                  :class="mailForm.secure ? 'border-indigo-400 bg-indigo-50 text-indigo-600' : 'border-slate-200 text-slate-500'">
+            SSL 加密：{{ mailForm.secure ? '开' : '关' }}
+          </button>
+          <span class="text-[11px] text-slate-400">465 端口一般开 SSL；587 端口一般关（STARTTLS 自动升级）</span>
+        </div>
+
+        <!-- 测试发送 -->
+        <div class="flex flex-wrap items-center gap-2">
+          <input v-model="mailTestTo" placeholder="收件邮箱（默认发件人）"
+                 class="border rounded-lg px-3 py-2 text-sm w-56" />
+          <button @click="testMail" :disabled="mailTesting"
+                  class="px-3 py-2 rounded-lg text-sm bg-slate-100 text-slate-700 disabled:opacity-40">
+            {{ mailTesting ? '发送中…' : '测试发送' }}
+          </button>
+          <span v-if="mailTestResult" class="text-xs"
+                :class="mailTestResult.ok ? 'text-emerald-600' : 'text-red-500'">
+            {{ mailTestResult.text }}
+          </span>
+        </div>
+
+        <!-- 操作 -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button @click="saveMail" :disabled="mailSaving"
+                  class="px-4 py-2 rounded-lg text-sm bg-indigo-500 text-white disabled:opacity-40">
+            {{ mailSaving ? '保存中…' : '保存' }}
+          </button>
+          <span class="text-[11px] text-slate-400">保存后再点「测试发送」验证一次最稳。</span>
+        </div>
+      </div>
     </div>
   </div>
 </template>

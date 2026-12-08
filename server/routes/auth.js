@@ -2,59 +2,161 @@ import { Router } from 'express'
 import { v4 as uuidv4 } from 'uuid'
 import { db } from '../db.js'
 import { hashPassword, verifyPassword } from '../utils/password.js'
+import crypto from 'node:crypto'
+import { sendCodeMail, resolveMailConfig, devMode } from '../utils/mailer.js'
 import { generateToken, verifyToken } from '../utils/token.js'
 import { authMiddleware } from '../middleware/auth.js'
 
 const router = Router()
 
-// 注册（2026-12-07 安全整改）：
-//   · 默认关闭自助注册（真实部署只有教师一个人用，开放注册=给攻击者开门）
-//   · 需要时设 ALLOW_REGISTER=1 打开，同时限流 + 保留字
+// ---------------- 邮箱验证码（注册 / 找回密码） ----------------
+const CODE_TTL = 10 * 60 * 1000
+const CODE_MAX_ATTEMPTS = 5
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+function hashCode(email, code) {
+  const secret = process.env.TOKEN_SECRET || 'pet-garden-token-secret'
+  return crypto.createHash('sha256').update(`${email}|${code}|${secret}`).digest('hex')
+}
+
+function genCode() {
+  return String(Math.floor(100000 + Math.random() * 900000))
+}
+
+// 同一邮箱 5 分钟内最多 1 次、1 小时最多 5 次；同一 IP 1 小时最多 20 次
+function codeRateLimited(email, ip) {
+  const now = Date.now()
+  const recent = db.prepare('SELECT COUNT(*) c FROM email_codes WHERE email = ? AND created_at > ?').get(email, now - 60 * 1000).c
+  if (recent > 0) return '验证码刚发过，请 1 分钟后再试'
+  const hour = db.prepare('SELECT COUNT(*) c FROM email_codes WHERE email = ? AND created_at > ?').get(email, now - 60 * 60 * 1000).c
+  if (hour >= 5) return '这个邮箱今天发得太频繁了，请 1 小时后再试'
+  const byIp = codeHits.get(ip) || { count: 0, firstAt: now }
+  if (now - byIp.firstAt > 60 * 60 * 1000) { byIp.count = 0; byIp.firstAt = now }
+  if (byIp.count >= 20) return '请求太频繁，请稍后再试'
+  byIp.count += 1
+  codeHits.set(ip, byIp)
+  return null
+}
+const codeHits = new Map()
+
+function saveCode(email, purpose) {
+  const code = genCode()
+  const now = Date.now()
+  db.prepare(`INSERT INTO email_codes (id, email, code_hash, purpose, expires_at, attempts, used, created_at)
+              VALUES (?, ?, ?, ?, ?, 0, 0, ?)`)
+    .run(require_uuid(), email, hashCode(email, code), purpose, now + CODE_TTL, now)
+  // 顺手清理过期码
+  try { db.prepare('DELETE FROM email_codes WHERE expires_at < ?').run(now - 24 * 60 * 60 * 1000) } catch { /* 忽略 */ }
+  return code
+}
+
+function verifyCode(email, purpose, code) {
+  const row = db.prepare(`SELECT * FROM email_codes WHERE email = ? AND purpose = ? AND used = 0
+                          ORDER BY created_at DESC LIMIT 1`).get(email, purpose)
+  if (!row) return { ok: false, error: '请先获取验证码' }
+  if (row.expires_at < Date.now()) return { ok: false, error: '验证码已过期，请重新获取' }
+  if (row.attempts >= CODE_MAX_ATTEMPTS) return { ok: false, error: '错误次数过多，请重新获取验证码' }
+  if (row.code_hash !== hashCode(email, code)) {
+    db.prepare('UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?').run(row.id)
+    return { ok: false, error: '验证码不正确' }
+  }
+  db.prepare('UPDATE email_codes SET used = 1 WHERE id = ?').run(row.id)
+  return { ok: true }
+}
+
+import { randomUUID } from 'node:crypto'
+function require_uuid() { return randomUUID() }
+
+
+// ---------------- 注册（邮箱验证码，默认开放） ----------------
+router.post('/register/request-code', async (req, res) => {
+  try {
+    if (process.env.ALLOW_REGISTER === '0') return res.status(403).json({ error: '本系统暂未开放注册' })
+    const email = String(req.body?.email || '').trim().toLowerCase()
+    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: '邮箱格式不对' })
+    if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
+      return res.status(400).json({ error: '这个邮箱已经注册过了，可以直接登录或用「忘记密码」' })
+    }
+    const limited = codeRateLimited(email, clientIp(req))
+    if (limited) return res.status(429).json({ error: limited })
+    const code = saveCode(email, 'register')
+    const r = await sendCodeMail(email, code, 'register')
+    if (!r.sent && !r.dev) return res.status(500).json({ error: '邮件发送失败，请稍后再试' })
+    res.json({ success: true, dev: !!r.dev, message: r.dev ? '邮件服务未配置：验证码已写入服务端日志' : '验证码已发送，请查收邮箱' })
+  } catch (error) {
+    console.error('[AUTH] 注册发码失败:', error.message)
+    res.status(500).json({ error: '发送失败' })
+  }
+})
+
 router.post('/register', (req, res) => {
-  if (process.env.ALLOW_REGISTER !== '1') {
-    return res.status(403).json({ error: '本系统未开放自助注册' })
+  try {
+    if (process.env.ALLOW_REGISTER === '0') return res.status(403).json({ error: '本系统暂未开放注册' })
+    const username = String(req.body?.username || '').trim()
+    const password = String(req.body?.password || '')
+    const email = String(req.body?.email || '').trim().toLowerCase()
+    const code = String(req.body?.code || '').trim()
+    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: '邮箱格式不对' })
+    if (!/^[a-zA-Z0-9_\u4e00-\u9fa5]{3,20}$/.test(username)) {
+      return res.status(400).json({ error: '用户名需为 3-20 位字母/数字/下划线/中文' })
+    }
+    if (password.length < 8) return res.status(400).json({ error: '密码至少 8 位' })
+    if (RESERVED.has(username.toLowerCase())) return res.status(400).json({ error: '这个用户名不可用' })
+    const verify = verifyCode(email, 'register', code)
+    if (!verify.ok) return res.status(400).json({ error: verify.error })
+    if (db.prepare('SELECT id FROM users WHERE username = ?').get(username)) {
+      return res.status(400).json({ error: '用户名已被占用' })
+    }
+    if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
+      return res.status(400).json({ error: '这个邮箱已经注册过了' })
+    }
+    const id = require_uuid()
+    db.prepare('INSERT INTO users (id, username, password_hash, is_guest, created_at, email, is_admin, email_verified) VALUES (?, ?, ?, 0, ?, ?, 0, 1)')
+      .run(id, username, hashPassword(password), Date.now(), email)
+    const token = generateToken(id)
+    res.json({ success: true, token, user: { id, username, isGuest: false, email, isAdmin: false } })
+  } catch (error) {
+    console.error('[AUTH] 注册失败:', error.message)
+    res.status(500).json({ error: '注册失败' })
   }
-  const ip = clientIp(req)
-  if (rateBlocked('reg:' + ip, 5, 60 * 60 * 1000)) {
-    return res.status(429).json({ error: '注册太频繁，请稍后再试' })
+})
+
+// ---------------- 忘记密码 ----------------
+router.post('/forgot/request-code', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase()
+    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: '邮箱格式不对' })
+    const limited = codeRateLimited(email, clientIp(req))
+    if (limited) return res.status(429).json({ error: limited })
+    const user = db.prepare('SELECT id FROM users WHERE email = ?').get(email)
+    if (!user) return res.json({ success: true, message: '如果这个邮箱注册过，验证码会很快发到邮箱' })
+    const code = saveCode(email, 'reset')
+    const r = await sendCodeMail(email, code, 'reset')
+    if (!r.sent && !r.dev) return res.status(500).json({ error: '邮件发送失败，请稍后再试' })
+    res.json({ success: true, dev: !!r.dev, message: r.dev ? '邮件服务未配置：验证码已写入服务端日志' : '验证码已发送，请查收邮箱' })
+  } catch (error) {
+    console.error('[AUTH] 找回发码失败:', error.message)
+    res.status(500).json({ error: '发送失败' })
   }
-  rateHit('reg:' + ip, 60 * 60 * 1000)
+})
 
-  const { username, password } = req.body
-
-  if (!username || !password) {
-    return res.status(400).json({ error: '用户名和密码不能为空' })
+router.post('/forgot/reset', (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase()
+    const code = String(req.body?.code || '').trim()
+    const password = String(req.body?.newPassword || req.body?.password || '')
+    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: '邮箱格式不对' })
+    if (password.length < 8) return res.status(400).json({ error: '新密码至少 8 位' })
+    const user = db.prepare('SELECT id FROM users WHERE email = ?').get(email)
+    if (!user) return res.status(400).json({ error: '邮箱或验证码不正确' })
+    const verify = verifyCode(email, 'reset', code)
+    if (!verify.ok) return res.status(400).json({ error: verify.error })
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), user.id)
+    res.json({ success: true, message: '密码已重置，请用新密码登录' })
+  } catch (error) {
+    console.error('[AUTH] 重置失败:', error.message)
+    res.status(500).json({ error: '重置失败' })
   }
-  if (RESERVED.has(String(username).toLowerCase())) {
-    return res.status(400).json({ error: '这个用户名不可用' })
-  }
-
-  if (username.length < 3 || username.length > 20) {
-    return res.status(400).json({ error: '用户名长度3-20字符' })
-  }
-
-  if (password.length < 6) {
-    return res.status(400).json({ error: '密码至少6位' })
-  }
-
-  // 检查用户名是否已存在
-  const existingUser = db.prepare('SELECT id FROM users WHERE username = ?').get(username)
-  if (existingUser) {
-    return res.status(400).json({ error: '用户名已存在' })
-  }
-
-  const userId = uuidv4()
-  const passwordHash = hashPassword(password)
-
-  db.prepare('INSERT INTO users (id, username, password_hash, is_guest, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(userId, username, passwordHash, 0, Date.now())
-
-  const token = generateToken(userId)
-  res.json({
-    success: true,
-    token,
-    user: { id: userId, username, isGuest: false }
-  })
 })
 
 // 登录（2026-12-07 安全整改：IP + 账号双维度限流，防撞库）
@@ -97,7 +199,7 @@ router.post('/login', (req, res) => {
   res.json({
     success: true,
     token,
-    user: { id: user.id, username: user.username, isGuest: !!user.is_guest }
+    user: { id: user.id, username: user.username, isGuest: !!user.is_guest, email: user.email || null, isAdmin: !!user.is_admin }
   })
 })
 
@@ -169,22 +271,28 @@ router.post('/teacher', (req, res) => {
   }
   loginFails.delete(ip)
 
-  const guest = db.prepare('SELECT id FROM users WHERE username = ?').get('guest')
-  if (!guest) {
-    return res.status(500).json({ error: 'guest 用户不存在，请重启服务' })
+  // 教师密码 = 管理员入口：自动创建/复用 is_admin=1 的 admin 账号
+  let admin = db.prepare("SELECT * FROM users WHERE username = 'admin'").get()
+  if (!admin) {
+    const id = require_uuid()
+    db.prepare("INSERT INTO users (id, username, password_hash, is_guest, created_at, is_admin) VALUES (?, 'admin', ?, 0, ?, 1)")
+      .run(id, hashPassword(require_uuid()), Date.now())
+    admin = db.prepare('SELECT * FROM users WHERE id = ?').get(id)
+  } else if (!admin.is_admin) {
+    db.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(admin.id)
   }
 
-  const token = generateToken(guest.id)
+  const token = generateToken(admin.id)
   res.json({
     success: true,
     token,
-    user: { id: guest.id, username: '老师', isGuest: false }
+    user: { id: admin.id, username: '管理员', isGuest: false, isAdmin: true, email: admin.email || null }
   })
 })
 
 // 获取当前用户信息
 router.get('/me', authMiddleware, (req, res) => {
-  const user = db.prepare('SELECT id, username, is_guest FROM users WHERE id = ?').get(req.userId)
+  const user = db.prepare('SELECT id, username, is_guest, email, is_admin FROM users WHERE id = ?').get(req.userId)
   if (!user) {
     return res.status(404).json({ error: '用户不存在' })
   }
@@ -192,7 +300,9 @@ router.get('/me', authMiddleware, (req, res) => {
     user: {
       id: user.id,
       username: user.username,
-      isGuest: !!user.is_guest
+      isGuest: !!user.is_guest,
+      email: user.email || null,
+      isAdmin: !!user.is_admin
     }
   })
 })

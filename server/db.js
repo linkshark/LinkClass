@@ -329,6 +329,19 @@ export function initDb() {
     );
     CREATE INDEX IF NOT EXISTS idx_ach_class ON class_achievements(class_id, achieved_at);
 
+    -- 邮箱验证码（注册 / 找回密码）
+    CREATE TABLE IF NOT EXISTS email_codes (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      purpose TEXT NOT NULL,          -- register | reset
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER DEFAULT 0,
+      used INTEGER DEFAULT 0,
+      created_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_email_codes ON email_codes(email, purpose, created_at);
+
     -- 配置表（key-value，存等级配置等）
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
@@ -452,6 +465,17 @@ export function initDb() {
       }
     } catch { /* 忽略 */ }
   }
+
+  // 用户体系：邮箱 / 管理员 / 邮箱已验证（2026-12-08 开放注册 + 找回密码 + 多用户）
+  const addUserCol = (col, ddl) => {
+    if (!hasColumn('users', col)) {
+      try { db.exec(`ALTER TABLE users ADD COLUMN ${ddl}`) } catch { /* 忽略 */ }
+    }
+  }
+  addUserCol('email', 'email TEXT')
+  addUserCol('is_admin', 'is_admin INTEGER DEFAULT 0')
+  addUserCol('email_verified', 'email_verified INTEGER DEFAULT 0')
+  try { db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL') } catch { /* 忽略 */ }
 
   // 学生画像扩展字段（2026-12-07）：性格特点 / 一句话点评，老师手填，AI 分析与全息视图会参考
   if (!hasColumn('student_profiles', 'personality')) {

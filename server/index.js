@@ -39,6 +39,7 @@ import commRoutes from './routes/comms.js'
 import teacherRoutes from './routes/teachers.js'
 import noiseRoutes from './routes/noise.js'
 import growthReportRoutes from './routes/growth-report.js'
+import mailRoutes from './routes/mail.js'
 import groupRoutes from './routes/groups.js'
 import seatRoutes from './routes/seats.js'
 import dutyRoutes from './routes/duty.js'
@@ -173,6 +174,7 @@ apiRouter.use('/comms', commRoutes)            // 家校沟通台账
 apiRouter.use('/teachers', teacherRoutes)      // 多教师协同（协作者子账号）
 apiRouter.use('/noise', noiseRoutes)           // 班级噪音管理（只测音量，不录音）
 apiRouter.use('/growth-report', growthReportRoutes) // 学生成长报告（A4 打印）
+apiRouter.use('/mail', mailRoutes)             // 管理员：发件邮箱（SMTP）配置与测试
 apiRouter.use('/', profileRoutes)
 apiRouter.use('/groups', groupRoutes)        // 班务层：小组（成员 + 本周积分聚合）
 apiRouter.use('/seats', seatRoutes)          // 班务层：座位表（一表一班）

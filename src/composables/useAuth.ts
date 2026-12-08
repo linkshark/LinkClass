@@ -6,6 +6,8 @@ interface User {
   id: string
   username: string
   isGuest: boolean
+  email?: string | null
+  isAdmin?: boolean
 }
 
 // 全局状态（模块级别单例）
@@ -75,6 +77,7 @@ if (!user.value) {
 // 计算属性
 const isLoggedIn = computed(() => !!user.value && !user.value.isGuest)
 const isGuest = computed(() => user.value?.isGuest ?? true)
+const isAdmin = computed(() => !!user.value?.isAdmin)
 const username = computed(() => user.value?.username || '游客')
 
 // 设置用户
@@ -111,6 +114,7 @@ export function useAuth() {
     token,
     isLoggedIn,
     isGuest,
+    isAdmin,
     username,
     needTeacherAuth,
     api,

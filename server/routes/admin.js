@@ -233,6 +233,72 @@ router.get('/students/:classId', authMiddleware, (req, res) => {
   }
 })
 
+
+// ---------------------------------------------------------------------------
+// 管理员视图：所有用户与其班级（仅 is_admin）
+// ---------------------------------------------------------------------------
+function requireAdmin(req, res) {
+  if (req.isAdmin) return true
+  res.status(403).json({ error: '仅管理员可访问' })
+  return false
+}
+
+router.get('/users', authMiddleware, (req, res) => {
+  if (!requireAdmin(req, res)) return
+  try {
+    const rows = db.prepare(`
+      SELECT u.id, u.username, u.email, u.is_admin, u.email_verified, u.created_at,
+             (SELECT COUNT(*) FROM classes c WHERE c.user_id = u.id) AS class_count,
+             (SELECT COUNT(*) FROM students s JOIN classes c2 ON s.class_id = c2.id WHERE c2.user_id = u.id) AS student_count
+      FROM users u WHERE u.is_guest = 0 ORDER BY u.is_admin DESC, u.created_at
+    `).all()
+    res.json({
+      users: rows.map((r) => ({
+        id: r.id,
+        username: r.username,
+        email: r.email,
+        isAdmin: !!r.is_admin,
+        emailVerified: !!r.email_verified,
+        createdAt: r.created_at,
+        classCount: r.class_count,
+        studentCount: r.student_count
+      }))
+    })
+  } catch (error) {
+    console.error('[ADMIN] 用户列表失败:', error.message)
+    res.status(500).json({ error: '加载失败' })
+  }
+})
+
+router.get('/all-classes', authMiddleware, (req, res) => {
+  if (!requireAdmin(req, res)) return
+  try {
+    const rows = db.prepare(`
+      SELECT c.id, c.name, c.user_id, c.created_at,
+             u.username AS owner_name, u.email AS owner_email,
+             (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id) AS student_count,
+             (SELECT COALESCE(SUM(er.points), 0) FROM evaluation_records er WHERE er.class_id = c.id) AS total_points
+      FROM classes c LEFT JOIN users u ON c.user_id = u.id
+      ORDER BY c.created_at DESC
+    `).all()
+    res.json({
+      classes: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        ownerId: r.user_id,
+        ownerName: r.owner_name || '未知',
+        ownerEmail: r.owner_email || null,
+        studentCount: r.student_count,
+        totalPoints: r.total_points,
+        createdAt: r.created_at
+      }))
+    })
+  } catch (error) {
+    console.error('[ADMIN] 全班级列表失败:', error.message)
+    res.status(500).json({ error: '加载失败' })
+  }
+})
+
 export default router
 
 // ---------------------------------------------------------------------------

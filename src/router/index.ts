@@ -27,6 +27,7 @@ const router = createRouter({
         { path: 'ai-console', name: 'admin-ai-console', component: () => import('@/admin/AdminAiConsole.vue') },
         { path: 'undo', name: 'admin-undo', component: () => import('@/admin/AdminUndo.vue') },
         { path: 'teachers', name: 'admin-teachers', component: () => import('@/admin/AdminTeachers.vue') },
+        { path: 'users', name: 'admin-users', component: () => import('@/admin/AdminUsers.vue') },
         { path: 'students/:studentId', name: 'admin-student-360', component: () => import('@/admin/Student360.vue') },
         { path: 'students/:studentId/report', name: 'admin-student-report', component: () => import('@/admin/StudentGrowthReport.vue') },
         { path: 'groups', name: 'admin-groups', component: () => import('@/admin/AdminGroups.vue') },
