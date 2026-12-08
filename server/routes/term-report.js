@@ -12,6 +12,14 @@ const router = Router()
 
 const DIMS = ['moral', 'academic', 'physical', 'aesthetic', 'labor']
 const DIM_LABEL = { moral: '品德', academic: '学业', physical: '身心', aesthetic: '审美', labor: '劳动' }
+// 导出表头对齐《义务教育质量评价指南》原文，学校综评 Excel 可直接引用
+const DIM_HEADER = {
+  moral: '品德发展',
+  academic: '学业发展',
+  physical: '身心发展',
+  aesthetic: '审美素养',
+  labor: '劳动与社会实践'
+}
 const DEFAULT_DAYS = 120
 
 function pad2(n) {
@@ -190,7 +198,7 @@ router.get('/:classId/export.csv', authMiddleware, (req, res) => {
     if (!cls) return
     const report = buildReport(cls, normalizeDays(req.query.days))
     const head = ['姓名', '学号', '总积分']
-      .concat(DIMS.map((d) => DIM_LABEL[d]))
+      .concat(DIMS.map((d) => DIM_HEADER[d]))
       .concat(['迟到', '请假', '缺勤', '期末评语', '班委岗位'])
       .map(csvCell)
 

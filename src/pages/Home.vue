@@ -725,7 +725,7 @@ async function deleteClass(id: string) {
     type: 'danger',
     onConfirm: async () => {
       try {
-        await api.delete(`/classes/${id}`)
+        await api.delete(`/classes/${id}`, { data: { confirm: (classes.value.find(c => c.id === id) || {}).name || '' } })
         if (currentClass.value?.id === id) {
           currentClass.value = null
           students.value = []

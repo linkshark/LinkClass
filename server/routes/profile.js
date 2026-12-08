@@ -18,8 +18,8 @@ const DAY = 24 * 60 * 60 * 1000
 const DIMS = ['moral', 'academic', 'physical', 'aesthetic', 'labor']
 const DIM_NAMES = {
   moral: '品德',
-  academic: '学习',
-  physical: '体质',
+  academic: '学业',
+  physical: '身心',
   aesthetic: '审美',
   labor: '劳动'
 }
@@ -601,7 +601,7 @@ function buildTimelineQuery(student, kinds, from, to, valence) {
       SELECT o.id AS id, o.created_at AS ts, 'obs' AS kind,
              COALESCE(NULLIF(o.tag, ''), CASE o.dimension
                WHEN 'moral' THEN '品德' WHEN 'academic' THEN '学习'
-               WHEN 'physical' THEN '体质' WHEN 'aesthetic' THEN '审美'
+               WHEN 'physical' THEN '身心' WHEN 'aesthetic' THEN '审美'
                WHEN 'labor' THEN '劳动' ELSE o.dimension END) AS title,
              substr(o.content, 1, 120) AS detail,
              o.valence AS valence, o.dimension AS dimension, NULL AS points, NULL AS pet_type
@@ -709,7 +709,7 @@ router.post('/students/:studentId/observations', writeAuthMiddleware, (req, res)
 
     const body = req.body || {}
     const dimension = typeof body.dimension === 'string' ? body.dimension.trim() : ''
-    if (!DIMS.includes(dimension)) return res.status(400).json({ error: '维度必须是品德/学习/体质/审美/劳动之一' })
+    if (!DIMS.includes(dimension)) return res.status(400).json({ error: '维度必须是品德/学业/身心/审美/劳动之一' })
 
     if (typeof body.content !== 'string') return res.status(400).json({ error: '观察内容不能为空' })
     const content = body.content.trim()
@@ -851,7 +851,7 @@ router.put('/dimensions/mapping', writeAuthMiddleware, (req, res) => {
       if (!category) return res.status(400).json({ error: '映射项缺少 category' })
       if (category.length > 20) return res.status(400).json({ error: 'category 最多 20 字' })
       if (!DIMS.includes(item.dimension)) {
-        return res.status(400).json({ error: 'dimension 必须是品德/学习/体质/审美/劳动之一' })
+        return res.status(400).json({ error: 'dimension 必须是品德/学业/身心/审美/劳动之一' })
       }
       let weight = 1
       if (item.weight !== undefined && item.weight !== null && item.weight !== '') {
@@ -1039,8 +1039,9 @@ const AI_SYSTEM_PROMPT = [
   '2) 禁止与其他学生比较，禁止排名、贴标签；',
   '3) 描述弱项时统一使用"可以尝试"的措辞；',
   '4) 每一句话末尾都必须用 [n] 标注所引用事实的编号；',
-  '5) 不编造不存在的事实，不输出与事实无关的内容。',
-  '6) 可以引用老师填写的性格/点评，但不得据此推测其它性格或家庭情况。'
+  '5) 不编造不存在的事实，不输出与事实无关的内容；',
+  '6) 不使用"积极""出色""优秀"等总结性评价词和程度副词夸张，只陈述记录里的事实（如"有 3 条课堂发言记录"），评价性措辞留给老师自己写；',
+  '7) 可以引用老师填写的性格/点评，但不得据此推测其它性格或家庭情况。'
 ].join('\n')
 
 function aiConfigured() {
@@ -1419,7 +1420,7 @@ router.post('/ai/suggestions/:id/accept', writeAuthMiddleware, (req, res) => {
       ? parsed.dimension
       : (DIMS.includes(body.dimension) ? body.dimension : '')
     if (!DIMS.includes(dimension)) {
-      return res.status(400).json({ error: '维度必须是品德/学习/体质/审美/劳动之一' })
+      return res.status(400).json({ error: '维度必须是品德/学业/身心/审美/劳动之一' })
     }
     // 兼容前端只传空 body 的采纳：用维度兜底文案，不让老师因为少个字段就采纳失败
     const rawContent = typeof body.content === 'string' && body.content.trim()

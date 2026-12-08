@@ -56,6 +56,12 @@ router.post('/events', writeAuthMiddleware, (req, res) => {
         if (!ALLOWED_TYPES.has(type)) continue
         const name = clip(e.name || '', MAX_NAME)
         if (!name) continue
+        // 防御：perf 事件必须是毫秒耗时，历史上有客户端把 Date.now() 时间戳当耗时写入，
+        // 会把"加载性能"污染成 57 年（2026-12-08 黑盒报告 M-1）
+        if (type === 'perf') {
+          const num = Number(e.value)
+          if (!Number.isFinite(num) || num < 0 || num > 1e8) continue
+        }
         const ts = Number(e.ts) > 0 ? Number(e.ts) : now
         insert.run(uuidv4(), ts, sid, type, name, clip(e.value, MAX_VALUE), ua, now)
         saved++
@@ -108,7 +114,7 @@ router.get('/summary', authMiddleware, (req, res) => {
     `).all(since)
 
     const perf = db.prepare(
-      "SELECT name, AVG(CAST(value AS REAL)) AS avg, MAX(CAST(value AS REAL)) AS max, COUNT(*) AS cnt FROM usage_events WHERE ts >= ? AND type = 'perf' GROUP BY name"
+      "SELECT name, AVG(CAST(value AS REAL)) AS avg, MAX(CAST(value AS REAL)) AS max, COUNT(*) AS cnt FROM usage_events WHERE ts >= ? AND type = 'perf' AND CAST(value AS REAL) BETWEEN 0 AND 100000000 GROUP BY name"
     ).all(since)
 
     res.json({

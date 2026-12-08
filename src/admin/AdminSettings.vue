@@ -143,7 +143,7 @@ async function removeClass() {
   if (!ok) return
   busy.value = true
   try {
-    await api.delete(`/classes/${currentClassId.value}`)
+    await api.delete(`/classes/${currentClassId.value}`, { data: { confirm: currentClass.value?.name || '' } })
     await loadClasses(true)
     toast.success('班级已删除')
   } catch (e: any) {

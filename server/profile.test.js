@@ -533,7 +533,7 @@ describe('关注预警', () => {
     expect(missing).toBeTruthy()
     // 降噪后：只提示"班级里别人在记录、这个孩子没被记录"的维度（学习），
     // 全班都没采集的维度（如劳动）不归到个人头上
-    expect(missing.evidence).toContain('学习')
+    expect(missing.evidence).toContain('学业')
     expect(missing.evidence).not.toContain('劳动')
   })
 })

@@ -139,6 +139,16 @@ router.delete('/:id', writeAuthMiddleware, (req, res) => {
     return res.status(403).json({ error: '无权删除' })
   }
 
+  // 服务端二次确认：必须回传班级名，防误点/脚本误删（前端 UI 确认只是第一道）
+  const cls = db.prepare('SELECT name FROM classes WHERE id = ?').get(req.params.id)
+  const confirmName = String((req.body && req.body.confirm) || req.query.confirm || '').trim()
+  if (!confirmName) {
+    return res.status(400).json({ error: '删除班级需要二次确认：请回传 confirm=班级名', requiresConfirm: true, className: cls ? cls.name : '' })
+  }
+  if (confirmName !== String(cls && cls.name)) {
+    return res.status(400).json({ error: '班级名不匹配，已取消删除', requiresConfirm: true })
+  }
+
   // 撤销中心：级联删除前先取快照（班级行 + 学生整行 + 评价记录），删完再写日志。
   // 注意顺序：cleanup.js 的 deleteClassCascade 里有 DELETE FROM undo_log WHERE class_id = ?，
   // 若先写日志会被级联一并清掉，回收站里就永远救不回被删的班。
