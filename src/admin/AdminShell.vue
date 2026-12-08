@@ -14,7 +14,7 @@ const classLabel = (c: any) => {
   return c.isMine ? c.name : `${c.name}（${c.ownerName || '他人'}）`
 }
 const currentClassTarget = computed(() => classes.value.find((c) => c.id === currentClassId.value) || null)
-const { isGuest, isAdmin, logout } = useAuth()
+const { isGuest, isAdmin, logout, authVersion } = useAuth()
 
 const showAuth = ref(false)
 const booting = ref(true)
@@ -67,6 +67,11 @@ onMounted(async () => {
   } finally {
     booting.value = false
   }
+})
+
+// 登录态变化（如 401 被登出）后重新拉班级：否则页面会停在"还没有班级"空态，需要手动刷新
+watch(authVersion, () => {
+  loadClasses(true)
 })
 
 

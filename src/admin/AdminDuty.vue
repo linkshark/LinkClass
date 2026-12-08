@@ -252,9 +252,15 @@ async function save() {
       </div>
     </div>
 
-    <!-- 空班提示 -->
-    <div v-if="!currentClassId" class="bg-white rounded-2xl p-6 shadow-sm text-center text-slate-400 text-sm">
-      还没有班级，请先在「系统设置」里创建班级。
+    <!-- 空态：还没有班级 -->
+    <div v-if="!currentClassId" class="bg-white rounded-2xl p-8 text-center shadow-sm">
+      <div class="text-4xl mb-2">📚</div>
+      <h3 class="text-base font-bold text-slate-800">还没有班级</h3>
+      <p class="mt-1 text-sm text-slate-500">先建一个班级，就能导入学生名单开始用了。</p>
+      <div class="mt-4 flex flex-wrap items-center justify-center">
+        <router-link to="/admin/settings" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去建班级</router-link>
+        <router-link to="/" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">看看演示班级</router-link>
+      </div>
     </div>
 
     <!-- 错误 -->
@@ -268,8 +274,14 @@ async function save() {
 
     <!-- 值日表 -->
     <div v-else class="bg-white rounded-2xl shadow-sm overflow-hidden">
-      <div v-if="!dutyRows.length" class="text-center text-slate-400 py-16 text-sm">
-        还没有值日安排，点「添加行」或先去「小组管理」建组。
+      <div v-if="!dutyRows.length" class="text-center py-16">
+        <div class="text-4xl mb-2">🧹</div>
+        <h3 class="text-base font-bold text-slate-800">还没有值日安排</h3>
+        <p class="mt-1 text-sm text-slate-500">点「添加行」自己填岗位，或先去「小组管理」建组后按组轮换。</p>
+        <div class="mt-4 flex flex-wrap items-center justify-center">
+          <button type="button" @click="addRow" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">添加行</button>
+          <router-link to="/admin/groups" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">去小组管理</router-link>
+        </div>
       </div>
       <table v-else class="w-full text-sm">
         <thead class="bg-slate-50 text-slate-500 text-xs">
@@ -323,9 +335,14 @@ async function save() {
       </table>
     </div>
 
-    <!-- 无小组提示 -->
-    <div v-if="currentClassId && !loading && !groups.length" class="bg-white rounded-2xl p-4 shadow-sm text-xs text-slate-400">
-      这个班还没有小组，值日表只能先填岗位名；建议先去「小组管理」建组。
+    <!-- 空态：班级还没有小组 -->
+    <div v-if="currentClassId && !loading && !groups.length" class="bg-white rounded-2xl p-8 shadow-sm text-center">
+      <div class="text-4xl mb-2">🧩</div>
+      <h3 class="text-base font-bold text-slate-800">还没有小组</h3>
+      <p class="mt-1 text-sm text-slate-500">值日表只能先填岗位名；先去「小组管理」建组，就能按小组轮换。</p>
+      <div class="mt-4 flex flex-wrap items-center justify-center">
+        <router-link to="/admin/groups" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去小组管理</router-link>
+      </div>
     </div>
   </div>
 </template>

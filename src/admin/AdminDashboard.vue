@@ -91,13 +91,31 @@ async function quickCare(stu: { id: string; name: string }) {
 
 <template>
   <div>
-    <div v-if="!currentClassId" class="text-center text-slate-400 py-20">
-      还没有班级，先去「系统设置」创建一个班级。
+    <!-- 空态：还没有班级 -->
+    <div v-if="!currentClassId" class="bg-white rounded-2xl p-8 text-center shadow-sm">
+      <div class="text-4xl mb-2">📚</div>
+      <h3 class="text-base font-bold text-slate-800">还没有班级</h3>
+      <p class="mt-1 text-sm text-slate-500">先建一个班级，就能导入学生名单开始用了。</p>
+      <div class="mt-4 flex flex-wrap items-center justify-center">
+        <router-link to="/admin/settings" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去建班级</router-link>
+        <router-link to="/" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">看看演示班级</router-link>
+      </div>
     </div>
 
     <div v-else-if="loading" class="text-center text-slate-400 py-20">加载中…</div>
 
     <div v-else-if="error" class="bg-red-50 text-red-600 rounded-2xl p-4">{{ error }}</div>
+
+    <!-- 空态：班级还没有学生 -->
+    <div v-else-if="data && !data.summary.students" class="bg-white rounded-2xl p-8 text-center shadow-sm">
+      <div class="text-4xl mb-2">👥</div>
+      <h3 class="text-base font-bold text-slate-800">这个班还没有学生</h3>
+      <p class="mt-1 text-sm text-slate-500">把名单导进来（支持 Excel 另存 CSV），或者一个个添加。</p>
+      <div class="mt-4 flex flex-wrap items-center justify-center">
+        <router-link to="/admin/import" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">导入名单</router-link>
+        <router-link to="/admin/students" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">手动添加</router-link>
+      </div>
+    </div>
 
     <div v-else-if="data" class="space-y-5">
       <!-- KPI -->

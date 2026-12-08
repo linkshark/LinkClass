@@ -111,10 +111,27 @@ router.post('/register', (req, res) => {
       return res.status(400).json({ error: '这个邮箱已经注册过了' })
     }
     const id = require_uuid()
-    db.prepare('INSERT INTO users (id, username, password_hash, is_guest, created_at, email, is_admin, email_verified) VALUES (?, ?, ?, 0, ?, ?, 0, 1)')
-      .run(id, username, hashPassword(password), Date.now(), email)
+    // 注册即建班：老师注册完立刻有班级可用，不会看到一片空白
+    // （事务：用户与班级要么都建好，要么都不建）
+    let classId = null
+    const now = Date.now()
+    const createUserWithClass = db.transaction(() => {
+      db.prepare('INSERT INTO users (id, username, password_hash, is_guest, created_at, email, is_admin, email_verified) VALUES (?, ?, ?, 0, ?, ?, 0, 1)')
+        .run(id, username, hashPassword(password), now, email)
+      classId = require_uuid()
+      db.prepare('INSERT INTO classes (id, user_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+        .run(classId, id, `${username}的班级`, now, now)
+    })
+    createUserWithClass()
+    try { broadcast('class_added', { classId, ownerId: id }) } catch { /* 实时通道不可用不影响注册 */ }
     const token = generateToken(id)
-    res.json({ success: true, token, user: { id, username, isGuest: false, email, isAdmin: false } })
+    res.json({
+      success: true,
+      token,
+      user: { id, username, isGuest: false, email, isAdmin: false },
+      classId,
+      message: '注册成功，已为你建好一个班级，可以开始导入学生了'
+    })
   } catch (error) {
     console.error('[AUTH] 注册失败:', error.message)
     res.status(500).json({ error: '注册失败' })

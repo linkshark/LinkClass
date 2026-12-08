@@ -260,22 +260,41 @@ async function removeNote() {
       </div>
     </div>
 
+    <!-- 空态：还没有班级 -->
+    <div v-if="!currentClassId" class="bg-white rounded-2xl p-8 text-center shadow-sm">
+      <div class="text-4xl mb-2">📚</div>
+      <h3 class="text-base font-bold text-slate-800">还没有班级</h3>
+      <p class="mt-1 text-sm text-slate-500">先建一个班级，就能导入学生名单开始用了。</p>
+      <div class="mt-4 flex flex-wrap items-center justify-center">
+        <router-link to="/admin/settings" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去建班级</router-link>
+        <router-link to="/" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">看看演示班级</router-link>
+      </div>
+    </div>
+
     <!-- 主体：时间线 -->
-    <div class="bg-white rounded-2xl shadow-sm p-4 sm:p-6">
+    <div v-else class="bg-white rounded-2xl shadow-sm p-4 sm:p-6">
       <div v-if="loading" class="text-center text-slate-400 py-16">加载中…</div>
 
       <div v-else-if="!items.length" class="text-center py-16">
-        <div class="text-4xl mb-3">📔</div>
-        <div v-if="filtered" class="text-sm text-slate-500">没有符合条件的记录。</div>
-        <template v-else>
-          <div class="text-sm text-slate-500">还没有班级记事。</div>
-          <div class="text-xs text-slate-400 mt-1">记录班会、家访、安全教育等，期末评优/督导检查时可作留痕</div>
-        </template>
-        <button
-          v-if="filtered"
-          @click="clearFilters"
-          class="mt-3 px-3 py-1.5 rounded-lg text-xs bg-slate-100 text-slate-600"
-        >查看全部</button>
+        <div class="text-4xl mb-2">📔</div>
+        <h3 class="text-base font-bold text-slate-800">{{ filtered ? '没有符合条件的记录' : '还没有班级记事' }}</h3>
+        <p class="mt-1 text-sm text-slate-500">
+          {{ filtered ? '换个关键词或类型再试试。' : '记录班会、家访、安全教育等，期末评优 / 督导检查时可作留痕。' }}
+        </p>
+        <div class="mt-4 flex flex-wrap items-center justify-center">
+          <button
+            v-if="filtered"
+            type="button"
+            @click="clearFilters"
+            class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200"
+          >查看全部</button>
+          <button
+            v-else
+            type="button"
+            @click="openCreate"
+            class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600"
+          >新建记录</button>
+        </div>
       </div>
 
       <div v-else class="relative">

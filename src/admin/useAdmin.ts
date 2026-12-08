@@ -15,12 +15,25 @@ const classes = ref<AdminClass[]>([])
 const currentClassId = ref<string>(localStorage.getItem('admin-class-id') || '')
 const loadingClasses = ref(false)
 
+// 身份变化（游客→登录/注册、退出）时，必须丢掉按旧身份拉到的班级缓存，
+// 否则 loadClasses 的 `classes.length && !force` 短路会一直显示演示班。
+// 这里用"加载时的身份版本号"比对，而不是 watch：
+// watch 依赖组件挂载时机（注册发生在首页时后台组件没挂载，watcher 绑不上），比对则每次都生效。
+let loadedAuthVersion = -1
+
 export function useAdmin() {
-  const { api } = useAuth()
+  const { api, authVersion } = useAuth()
 
   const currentClass = computed(() => classes.value.find((c) => c.id === currentClassId.value) || null)
 
   async function loadClasses(force = false) {
+    // 身份变过 → 旧缓存作废（游客的演示班不能带进登录态）
+    const stale = loadedAuthVersion !== authVersion.value
+    if (stale) {
+      classes.value = []
+      currentClassId.value = localStorage.getItem('admin-class-id') || ''
+      loadedAuthVersion = authVersion.value
+    }
     if (classes.value.length && !force) return classes.value
     loadingClasses.value = true
     try {

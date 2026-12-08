@@ -167,7 +167,16 @@ function fmtDuration(ms: number): string {
 
 <template>
   <div class="space-y-4 max-w-4xl">
-    <div v-if="!currentClassId" class="bg-white rounded-2xl p-6 shadow-sm text-slate-400">先选一个班级</div>
+    <!-- 空态：还没有班级 -->
+    <div v-if="!currentClassId" class="bg-white rounded-2xl p-8 text-center shadow-sm">
+      <div class="text-4xl mb-2">📚</div>
+      <h3 class="text-base font-bold text-slate-800">还没有班级</h3>
+      <p class="mt-1 text-sm text-slate-500">先建一个班级，就能导入学生名单开始用了。</p>
+      <div class="mt-4 flex flex-wrap items-center justify-center">
+        <router-link to="/admin/settings" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去建班级</router-link>
+        <router-link to="/" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">看看演示班级</router-link>
+      </div>
+    </div>
     <div v-else-if="loading" class="text-center text-slate-400 py-16">加载中…</div>
     <div v-else-if="error" class="bg-red-50 text-red-600 rounded-2xl p-4">{{ error }}</div>
 
@@ -289,7 +298,12 @@ function fmtDuration(ms: number): string {
           <h2 class="font-bold">最近噪音事件</h2>
           <span class="text-xs text-slate-400">共 {{ eventTotal }} 条</span>
         </div>
-        <div v-if="!events.length" class="text-sm text-slate-400 py-4 text-center">还没有记录。开启检测后，持续吵闹会自动记一条。</div>
+        <div v-if="!events.length" class="text-sm text-slate-400 py-4 text-center">
+          还没有噪音记录。开启检测后，持续吵闹会自动记一条。
+          <div class="mt-3">
+            <button v-if="!running" type="button" @click="start" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">开始检测</button>
+          </div>
+        </div>
         <div v-else class="space-y-1.5">
           <div v-for="e in events" :key="e.id" class="flex items-center gap-3 text-sm border-b border-slate-50 last:border-0 py-1.5">
             <span class="text-xs text-slate-400 w-24">{{ fmtDateTime(e.startedAt) }}</span>
@@ -306,7 +320,10 @@ function fmtDuration(ms: number): string {
       <div class="bg-white rounded-2xl p-5 shadow-sm">
         <h2 class="font-bold mb-3">安静挑战记录</h2>
         <div v-if="!summary?.challenges?.length" class="text-sm text-slate-400 py-4 text-center">
-          还没有挑战记录。在教室大屏点「🔇 噪音」→「安静挑战」即可开始。
+          还没有安静挑战记录。在教室大屏点「🔇 噪音」→「安静挑战」即可开始。
+          <div class="mt-3">
+            <router-link to="/" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去大屏开始挑战</router-link>
+          </div>
         </div>
         <div v-else class="space-y-1.5">
           <div v-for="c in summary.challenges" :key="c.id" class="flex items-center gap-3 text-sm border-b border-slate-50 last:border-0 py-1.5">
@@ -323,7 +340,10 @@ function fmtDuration(ms: number): string {
       <div class="bg-white rounded-2xl p-5 shadow-sm">
         <h2 class="font-bold mb-3">班级荣誉</h2>
         <div v-if="!achievements.length" class="text-sm text-slate-400 py-4 text-center">
-          还没有记录。安静挑战达成后，在大屏点「记一次班级荣誉」即可。
+          还没有班级荣誉。安静挑战达成后，在大屏点「记一次班级荣誉」即可。
+          <div class="mt-3">
+            <router-link to="/" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去大屏记录荣誉</router-link>
+          </div>
         </div>
         <div v-else class="flex flex-wrap gap-2">
           <div v-for="a in achievements" :key="a.id" class="px-3 py-2 rounded-xl bg-amber-50 text-amber-700 text-sm">

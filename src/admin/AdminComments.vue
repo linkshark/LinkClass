@@ -295,9 +295,15 @@ const contentLenClass = computed(() => {
 
 <template>
   <div class="space-y-4">
-    <!-- 未选班级 -->
-    <div v-if="!currentClassId" class="bg-white rounded-2xl p-10 text-center text-slate-400 shadow-sm">
-      还没有班级。请先在「学生管理」创建班级并导入学生。
+    <!-- 空态：还没有班级 -->
+    <div v-if="!currentClassId" class="bg-white rounded-2xl p-8 text-center shadow-sm">
+      <div class="text-4xl mb-2">📚</div>
+      <h3 class="text-base font-bold text-slate-800">还没有班级</h3>
+      <p class="mt-1 text-sm text-slate-500">先建一个班级，就能导入学生名单开始用了。</p>
+      <div class="mt-4 flex flex-wrap items-center justify-center">
+        <router-link to="/admin/settings" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去建班级</router-link>
+        <router-link to="/" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">看看演示班级</router-link>
+      </div>
     </div>
 
     <div v-else class="grid gap-4 lg:grid-cols-5">
@@ -374,8 +380,14 @@ const contentLenClass = computed(() => {
           </select>
         </div>
 
-        <div v-if="!students.length && !loadingStudents" class="text-xs text-amber-600 mt-2">
-          本班还没有学生，请先到「学生管理」导入名单。
+        <div v-if="!students.length && !loadingStudents" class="mt-3 rounded-2xl bg-slate-50 p-8 text-center">
+          <div class="text-4xl mb-2">👥</div>
+          <h3 class="text-base font-bold text-slate-700 mb-1">这个班还没有学生</h3>
+          <p class="mt-1 text-sm text-slate-500">把名单导进来（支持 Excel 另存 CSV），或者一个个添加。</p>
+          <div class="mt-3 flex flex-wrap items-center justify-center">
+            <router-link to="/admin/import" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">导入名单</router-link>
+            <router-link to="/admin/students" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">手动添加</router-link>
+          </div>
         </div>
 
         <button @click="generate" :disabled="generating || !studentId"

@@ -17,7 +17,7 @@ const emit = defineEmits<{
   login: [user: { id: string; username: string; isGuest: boolean }]
 }>()
 
-const { api, setUser, isGuest } = useAuth()
+const { api, setUser, isGuest, logout } = useAuth()
 
 const mode = ref<Mode>('login')
 const username = ref('')
@@ -239,6 +239,8 @@ async function submitLogin() {
     })
     if (res.data && res.data.success) {
       setUser(res.data.user, res.data.token)
+      // 登录后清掉上一位用户/演示视角的班级选择，交给 loadClasses 重新选
+      try { localStorage.removeItem('admin-class-id') } catch { /* 忽略 */ }
       emit('login', res.data.user)
       emit('close')
       resetForm()
@@ -290,6 +292,15 @@ async function submitRegister() {
     })
     if (res.data && res.data.success) {
       setUser(res.data.user, res.data.token)
+      // 注册即建班：把选择切到新班级，避免沿用上一位用户（或演示班）的 admin-class-id
+      try {
+        if (res.data.classId) {
+          localStorage.setItem('admin-class-id', String(res.data.classId))
+          localStorage.setItem('pet-garden-current-class', String(res.data.classId))
+        } else {
+          localStorage.removeItem('admin-class-id')
+        }
+      } catch { /* 忽略存储异常 */ }
       resetForm()
       stopTimer()
       countdown.value = 0
@@ -355,11 +366,10 @@ async function submitForgot() {
 
 // ---------------- 其他入口 ----------------
 function guestLogin() {
-  // 游客登录使用默认 token
-  const guestUser = { id: 'guest', username: '游客', isGuest: true }
-  localStorage.setItem('token', 'guest')
-  localStorage.setItem('user', JSON.stringify(guestUser))
-  emit('login', guestUser)
+  // 走 logout()：它负责清 token/user/needTeacherAuth 并递增 authVersion，
+  // 直接写 localStorage 会导致内存里的 user 不变、界面仍停在登录态（真 bug）
+  logout()
+  emit('login', { id: 'guest', username: '游客', isGuest: true })
   emit('close')
 }
 </script>

@@ -279,17 +279,29 @@ function statusCount(key: AttendStatus): number {
       </div>
     </div>
 
-    <!-- 无班级空态 -->
-    <div v-if="!currentClassId" class="bg-white rounded-2xl p-12 shadow-sm text-center text-slate-400 text-sm">
-      还没有班级，先去「班级设置」创建班级再来打考勤。
+    <!-- 空态：还没有班级 -->
+    <div v-if="!currentClassId" class="bg-white rounded-2xl p-8 text-center shadow-sm">
+      <div class="text-4xl mb-2">📚</div>
+      <h3 class="text-base font-bold text-slate-800">还没有班级</h3>
+      <p class="mt-1 text-sm text-slate-500">先建一个班级，就能导入学生名单开始用了。</p>
+      <div class="mt-4 flex flex-wrap items-center justify-center">
+        <router-link to="/admin/settings" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去建班级</router-link>
+        <router-link to="/" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">看看演示班级</router-link>
+      </div>
     </div>
 
     <div v-else class="grid gap-4 lg:grid-cols-3 items-start">
       <!-- 学生名单 -->
       <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm overflow-hidden">
         <div v-if="loading" class="py-16 text-center text-slate-400 text-sm">加载中…</div>
-        <div v-else-if="!rows.length" class="py-16 text-center text-slate-400 text-sm">
-          这个班还没有学生，先去「学生管理」导入名单。
+        <div v-else-if="!rows.length" class="p-8 text-center">
+          <div class="text-4xl mb-2">👥</div>
+          <h3 class="text-base font-bold text-slate-800">这个班还没有学生</h3>
+          <p class="mt-1 text-sm text-slate-500">把名单导进来（支持 Excel 另存 CSV），或者一个个添加。</p>
+          <div class="mt-4 flex flex-wrap items-center justify-center">
+            <router-link to="/admin/import" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">导入名单</router-link>
+            <router-link to="/admin/students" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">手动添加</router-link>
+          </div>
         </div>
         <template v-else>
           <div class="px-4 py-3 border-b border-slate-50 flex items-center justify-between">
@@ -335,6 +347,12 @@ function statusCount(key: AttendStatus): number {
         <div v-if="summaryLoading" class="py-8 text-center text-xs text-slate-400">加载中…</div>
         <div v-else-if="!summary || summaryTotal === 0" class="py-8 text-center text-xs text-slate-400 leading-6">
           近 30 天还没有考勤记录。<br />保存一次考勤后这里就有数了。
+          <button
+            type="button"
+            @click="markAllPresent"
+            :disabled="!rows.length || saving"
+            class="mt-3 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm disabled:opacity-40"
+          >一键全班出勤</button>
         </div>
         <template v-else>
           <div class="space-y-2.5">
