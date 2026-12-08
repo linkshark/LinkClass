@@ -860,6 +860,10 @@ watch(studentId, () => {
           </div>
 
           <div class="flex items-center gap-2">
+            <router-link
+              :to="'/admin/students/' + studentId + '/report'"
+              class="px-3 py-2 rounded-lg text-sm bg-emerald-500 text-white"
+            >🖨 成长报告</router-link>
             <button class="px-3 py-2 rounded-lg text-sm bg-indigo-500 text-white" @click="showEditor = true">编辑档案</button>
             <button class="px-3 py-2 rounded-lg text-sm border border-slate-200 text-slate-600" @click="goBack">返回列表</button>
           </div>

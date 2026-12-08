@@ -422,6 +422,7 @@ const noisePending = ref(false)
 const noiseError = ref('')
 const noiseSteps = ref<string[]>([])
 const noiseDiag = ref('')
+const noiseRawError = ref('')
 const noiseThreshold = ref(62)
 const noiseChime = ref(true)
 const noiseAutoRecord = ref(true)
@@ -515,10 +516,13 @@ async function startNoise() {
     // 失败时先自检环境，再给出"照着做就能解决"的步骤，而不是一句权限被拒
     try {
       const diag = await checkMicrophoneEnv()
+      diag.errorName = e?.name || ''
+      diag.errorMessage = e?.message || ''
       noiseDiag.value = describeMicEnv(diag)
       const info = explainMicError(e, diag)
       noiseError.value = info.message
       noiseSteps.value = info.steps
+      noiseRawError.value = e?.message || ''
     } catch {
       noiseError.value = e?.message || '无法启动麦克风'
       noiseSteps.value = []
@@ -536,6 +540,22 @@ function stopNoise() {
   noiseMachine = null
   noiseLevel.value = 0
   noiseState.value = 'quiet'
+}
+
+async function copyMicInfo() {
+  const text = [
+    '【课堂噪音计排查】',
+    '环境：' + (noiseDiag.value || '未知'),
+    '错误：' + (noiseRawError.value || '无'),
+    '地址：' + location.href,
+    '浏览器：' + navigator.userAgent
+  ].join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+    toast.success('排查信息已复制，直接发给管理员即可')
+  } catch {
+    toast.error('复制失败，请手动截图')
+  }
 }
 
 async function recordNoiseEvent(ev: any, source: string) {
@@ -2801,7 +2821,11 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
               <li v-for="(st, i) in noiseSteps" :key="i">{{ st }}</li>
             </ol>
             <div v-if="noiseDiag" class="mt-1.5 text-[10px] text-amber-600/80">排查：{{ noiseDiag }}</div>
-            <button @click="startNoise" class="mt-2 px-3 py-1.5 rounded-lg bg-amber-500 text-white">重试</button>
+            <div v-if="noiseRawError" class="mt-1 text-[10px] text-amber-600/60 break-all">原始：{{ noiseRawError }}</div>
+            <div class="mt-2 flex gap-2">
+              <button @click="startNoise" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white">重试</button>
+              <button @click="copyMicInfo" class="px-3 py-1.5 rounded-lg bg-white text-amber-700 border border-amber-200">复制排查信息</button>
+            </div>
           </div>
 
           <!-- 控制 -->

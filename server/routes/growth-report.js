@@ -217,6 +217,7 @@ function buildReport(student, days) {
     FROM evaluation_records
     WHERE student_id = ? AND class_id = ? AND timestamp >= ?
     GROUP BY category
+    HAVING pts > 0
     ORDER BY pts DESC, cnt DESC
     LIMIT 1
   `).get(studentId, classId, since)

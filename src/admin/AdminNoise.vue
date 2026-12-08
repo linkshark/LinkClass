@@ -22,6 +22,7 @@ const micPending = ref(false)
 const micError = ref('')
 const micSteps = ref<string[]>([])
 const micDiag = ref('')
+const micRawError = ref('')
 const level = ref(0)
 const state = ref<NoiseState>('quiet')
 const stateForUi = computed(() => state.value)
@@ -97,10 +98,13 @@ async function start() {
   } catch (e: any) {
     try {
       const diag = await checkMicrophoneEnv()
+      diag.errorName = e?.name || ''
+      diag.errorMessage = e?.message || ''
       micDiag.value = describeMicEnv(diag)
       const info = explainMicError(e, diag)
       micError.value = info.message
       micSteps.value = info.steps
+      micRawError.value = e?.message || ''
     } catch {
       micError.value = micMessage(e)
       micSteps.value = []
@@ -210,6 +214,7 @@ function fmtDuration(ms: number): string {
             <li v-for="(st, i) in micSteps" :key="i">{{ st }}</li>
           </ol>
           <div v-if="micDiag" class="mt-1.5 text-[10px] text-amber-600/80">排查：{{ micDiag }}</div>
+          <div v-if="micRawError" class="mt-1 text-[10px] text-amber-600/60 break-all">原始：{{ micRawError }}</div>
           <button @click="start" class="mt-2 px-3 py-1.5 rounded-lg bg-amber-500 text-white">重试</button>
         </div>
         <p class="mt-3 text-[11px] text-slate-400 leading-relaxed">

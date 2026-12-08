@@ -154,6 +154,8 @@ export interface SamplerHandle {
 }
 
 export interface MicDiagnostics {
+  errorName?: string       // 浏览器抛出的真实错误名
+  errorMessage?: string    // 原始信息（常用于区分"系统级拒绝"）
   secure: boolean          // 是否 HTTPS/安全上下文
   supported: boolean       // 浏览器是否支持 getUserMedia
   permission: string       // granted / denied / prompt / unknown
@@ -286,29 +288,28 @@ export function playChime(volume = 0.15) {
 /** 把麦克风失败翻译成"能照着做"的中文步骤，并给出排查信息 */
 export function explainMicError(err: any, diag: MicDiagnostics): { message: string; steps: string[]; code: string } {
   const name = String((err && err.name) || '')
+  const detail = String((err && err.message) || '')
+  const systemDenied = /system|os|denied by/i.test(detail)
+
   if (!diag.supported) {
     return {
       code: 'unsupported',
       message: '这个浏览器不支持麦克风采集',
-      steps: ['换成 Chrome 或 Edge 打开本页', '如果是希沃一体机，用系统自带的 Chrome，别用内嵌浏览器', '先用「演示」模式照常上课']
+      steps: ['换成 Chrome 或 Edge 打开本页', '希沃一体机请用系统自带的 Chrome，别用内嵌浏览器', '先用「演示」模式照常上课']
     }
   }
   if (!diag.secure) {
     return {
       code: 'insecure',
       message: '当前不是 HTTPS 地址，浏览器会直接禁用麦克风',
-      steps: ['把地址改成 https:// 开头（本系统支持 9443 端口的 HTTPS）', '证书提示"不安全"时点"高级 → 继续访问"']
+      steps: ['把地址改成 https:// 开头（本系统 9443 端口是 HTTPS）', '证书提示"不安全"时点"高级 → 继续访问"']
     }
   }
   if (name === 'MicTimeoutError') {
     return {
       code: 'timeout',
-      message: '等了 15 秒没等到麦克风授权结果',
-      steps: [
-        '看浏览器顶部/地址栏有没有弹出"允许使用麦克风"的提示，点了「允许」再试',
-        '如果弹窗被关掉了：点地址栏的 🔒 或 ⓘ → 麦克风 → 允许 → 刷新页面',
-        '希沃一体机若弹的是系统权限框，需要在系统设置里允许该浏览器使用麦克风'
-      ]
+      message: '等了 15 秒没等到授权结果',
+      steps: ['看浏览器顶部有没有"允许使用麦克风"的弹窗，点允许再试', '弹窗被关掉了：点地址栏 🔒 → 麦克风 → 允许 → 刷新页面']
     }
   }
   if (name === 'NotReadableError' || name === 'TrackStartError') {
@@ -318,22 +319,35 @@ export function explainMicError(err: any, diag: MicDiagnostics): { message: stri
       steps: ['关掉希沃录播、腾讯会议、微信语音等正在用麦克风的软件', '再回来点「重试」']
     }
   }
-  if (diag.devices === 0) {
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
     return {
       code: 'nodevice',
-      message: '没有检测到麦克风设备',
-      steps: ['确认白板/电脑接了麦克风或摄像头（多数摄像头自带麦）', '在系统声音设置里确认输入设备不是"无"', '插好后点「重新检测」']
+      message: '浏览器没找到可用的麦克风',
+      steps: ['确认白板/电脑接了麦克风或摄像头（多数摄像头自带麦）', '在系统声音设置里确认输入设备不是"无"', '插好后点「重试」']
     }
   }
-  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || diag.permission === 'denied') {
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    // 站点权限显示已允许，但浏览器仍拒绝 → 基本可以确定是系统级权限（Windows/希沃/安全软件）
+    if (systemDenied || diag.permission !== 'denied') {
+      return {
+        code: 'system_denied',
+        message: '浏览器站点权限是允许的，但系统层面把麦克风关掉了',
+        steps: [
+          'Windows：设置 → 隐私和安全性 → 麦克风 → 打开「麦克风访问」和「允许桌面应用访问麦克风」',
+          '希沃一体机：系统设置 → 权限管理 → 麦克风 → 允许浏览器使用',
+          '装了安全软件（360/火绒等）的，检查"麦克风保护/隐私保护"有没有拦截浏览器',
+          '改完重启浏览器，再点「重试」'
+        ]
+      }
+    }
     return {
       code: 'denied',
-      message: '浏览器记住了"拒绝麦克风"，需要手动改回来',
+      message: '这个站点被设为"阻止麦克风"',
       steps: [
         '点地址栏左边的 🔒 或 ⓘ 图标',
         '把「麦克风」从"阻止"改成"允许"',
         '刷新页面（F5），再点「开始检测」',
-        '如果找不到麦克风选项：Chrome 设置 → 隐私和安全 → 网站设置 → 麦克风 → 允许本机地址'
+        '找不到麦克风选项：Chrome 设置 → 隐私和安全 → 网站设置 → 麦克风 → 允许本机地址'
       ]
     }
   }
@@ -346,7 +360,7 @@ export function explainMicError(err: any, diag: MicDiagnostics): { message: stri
   }
   return {
     code: 'unknown',
-    message: (err && err.message) || '无法启动麦克风',
+    message: detail || (err && err.message) || '无法启动麦克风',
     steps: ['点「重试」再试一次', '确认系统里麦克风没被静音', '换 Chrome/Edge 打开']
   }
 }
@@ -354,5 +368,6 @@ export function explainMicError(err: any, diag: MicDiagnostics): { message: stri
 /** 一行排查摘要，方便老师截图发过来 */
 export function describeMicEnv(d: MicDiagnostics): string {
   const yn = (v: boolean) => (v ? '✓' : '✗')
-  return `HTTPS ${yn(d.secure)} · 浏览器支持 ${yn(d.supported)} · 权限 ${d.permission} · 输入设备 ${d.devices} 个`
+  const base = `HTTPS ${yn(d.secure)} · 浏览器支持 ${yn(d.supported)} · 站点权限 ${d.permission} · 输入设备 ${d.devices} 个`
+  return d.errorName ? `${base} · 错误 ${d.errorName}` : base
 }
