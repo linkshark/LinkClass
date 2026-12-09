@@ -19,6 +19,14 @@ const { generateToken } = await import('./utils/token.js')
 const { deleteStudentCascade } = await import('./utils/cleanup.js')
 
 const DAY = 24 * 60 * 60 * 1000
+
+// 日期必须相对"今天"生成：写死日期会随时间移出"近 7 天"窗口，导致用例隔几天就失败
+// （2026-12-09 由 codex 分支的建议文档指出）
+function daysAgoStr(n) {
+  const d = new Date(Date.now() - n * DAY)
+  const pad = (x) => String(x).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
 const T1 = generateToken('u1')
 const T2 = generateToken('u2')
 let server = null
@@ -97,15 +105,15 @@ beforeAll(async () => {
   db.prepare(`
     INSERT INTO attendance_records (id, class_id, student_id, date, status, note, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run('tl_a_present', 'c1', 'tl1', '2026-12-01', 'present', null, now - 3000, now)
+  `).run('tl_a_present', 'c1', 'tl1', daysAgoStr(3), 'present', null, now - 3000, now)
   db.prepare(`
     INSERT INTO attendance_records (id, class_id, student_id, date, status, note, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run('tl_a_late', 'c1', 'tl1', '2026-12-02', 'late', '下雨迟到', now - 4000, now)
+  `).run('tl_a_late', 'c1', 'tl1', daysAgoStr(2), 'late', '下雨迟到', now - 4000, now)
   db.prepare(`
     INSERT INTO attendance_records (id, class_id, student_id, date, status, note, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run('tl_a_absent', 'c1', 'tl1', '2026-12-03', 'absent', '家长请假未回', now - 5000, now)
+  `).run('tl_a_absent', 'c1', 'tl1', daysAgoStr(1), 'absent', '家长请假未回', now - 5000, now)
   db.prepare(`
     INSERT INTO comment_records (id, class_id, student_id, period, content, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
@@ -113,11 +121,11 @@ beforeAll(async () => {
   db.prepare(`
     INSERT INTO class_notes (id, class_id, type, title, content, date, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run('tl_n1', 'c1', '班会', '时间线生 课堂发言', '记录内容', '2026-12-04', now - 7000)
+  `).run('tl_n1', 'c1', '班会', '时间线生 课堂发言', '记录内容', daysAgoStr(2), now - 7000)
   db.prepare(`
     INSERT INTO class_notes (id, class_id, type, title, content, date, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run('tl_n2', 'c1', '活动', '全班大扫除', '与个人无关', '2026-12-04', now - 7500)
+  `).run('tl_n2', 'c1', '活动', '全班大扫除', '与个人无关', daysAgoStr(2), now - 7500)
   db.prepare('INSERT INTO badges (id, student_id, pet_type, earned_at) VALUES (?, ?, ?, ?)')
     .run('tl_b1', 'tl1', 'shiba', now - 8000)
   addObs('tl_o1', 'c1', 'tl1', 'moral', '主动帮同学捡起铅笔', 1, now - 9000)
@@ -150,7 +158,7 @@ beforeAll(async () => {
     db.prepare(`
       INSERT INTO attendance_records (id, class_id, student_id, date, status, note, created_at, updated_at)
       VALUES (?, ?, ?, ?, 'absent', NULL, ?, ?)
-    `).run(`warn_a_${i}`, 'c1', 'warn1', `2026-12-0${i + 1}`, now - i * 1000, now)
+    `).run(`warn_a_${i}`, 'c1', 'warn1', daysAgoStr(i), now - i * 1000, now)
   }
   // 演示学生也要有缺勤，但必须被预警排除
   addStudent('demo1', 'c1', '测试演示生', { isDemo: 1 })
@@ -158,7 +166,7 @@ beforeAll(async () => {
     db.prepare(`
       INSERT INTO attendance_records (id, class_id, student_id, date, status, note, created_at, updated_at)
       VALUES (?, ?, ?, ?, 'absent', NULL, ?, ?)
-    `).run(`demo_a_${i}`, 'c1', 'demo1', `2026-12-0${i + 1}`, now - i * 1000, now)
+    `).run(`demo_a_${i}`, 'c1', 'demo1', daysAgoStr(i), now - i * 1000, now)
   }
 
   // ---- AI 学生：档案里塞满敏感字段，验证不会被带出去 ----
