@@ -5,6 +5,9 @@ dist/
 
 # 数据与备份（含学生信息，务必不要提交）
 data/
+!/src/data/
+/src/data/*
+!/src/data/pets.ts
 *.db
 *.db-shm
 *.db-wal

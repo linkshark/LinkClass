@@ -445,8 +445,8 @@ watch(currentClassId, loadAll)
             <button @click="loadAttendance" class="text-xs text-indigo-500">重试</button>
           </div>
           <div v-else-if="!abnormal.length" class="py-6 text-center">
-            <p class="text-emerald-600 text-sm font-medium">全班都到齐了</p>
-            <p class="text-[11px] text-slate-400 mt-1">今日 {{ attTotal }} 人，无迟到/请假/缺勤</p>
+            <p class="text-emerald-600 text-sm font-medium">全勤</p>
+            <p class="text-[11px] text-slate-400 mt-1">今日 {{ attTotal }} 人，未记录迟到、请假或缺勤</p>
           </div>
           <div v-else class="mt-2 space-y-1.5">
             <div class="flex flex-wrap gap-1.5">
