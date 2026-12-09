@@ -27,7 +27,7 @@ onBeforeUnmount(() => {
   <Transition name="fade">
     <div
       v-if="authNotice"
-      class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] max-w-md w-[92vw] px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm shadow-lg flex items-start gap-2"
+      class="no-print fixed top-4 left-1/2 -translate-x-1/2 z-[100] max-w-md w-[92vw] px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm shadow-lg flex items-start gap-2"
     >
       <span class="flex-1">{{ authNotice }}</span>
       <button class="text-amber-500 hover:text-amber-700 shrink-0" @click="clearAuthNotice">✕</button>

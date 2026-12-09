@@ -370,11 +370,11 @@ watch(currentClassId, async () => {
 
     <div v-if="!currentClassId" class="bg-white rounded-2xl p-8 text-center shadow-sm">
       <div class="text-4xl mb-2">📚</div>
-      <h3 class="text-base font-bold text-slate-700 mb-1">还没有班级</h3>
-      <p class="text-sm text-slate-400 mb-4">先建一个班级，就能导入学生名单开始用了。</p>
-      <div class="m-1 inline-flex flex-wrap justify-center">
-        <router-link to="/admin/settings" class="inline-block m-1 px-4 py-2 rounded-xl text-sm bg-indigo-500 text-white">去建班级</router-link>
-        <router-link to="/" class="inline-block m-1 px-4 py-2 rounded-xl text-sm bg-slate-100 text-slate-600">看看演示班级</router-link>
+      <h3 class="text-base font-bold text-slate-800">还没有班级</h3>
+      <p class="mt-1 text-sm text-slate-500">先建一个班级，就能导入学生名单开始用了。</p>
+      <div class="mt-4 flex flex-wrap items-center justify-center">
+        <router-link to="/admin/settings" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去建班级</router-link>
+        <router-link to="/" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">去大屏</router-link>
       </div>
     </div>
 

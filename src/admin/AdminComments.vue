@@ -302,7 +302,7 @@ const contentLenClass = computed(() => {
       <p class="mt-1 text-sm text-slate-500">先建一个班级，就能导入学生名单开始用了。</p>
       <div class="mt-4 flex flex-wrap items-center justify-center">
         <router-link to="/admin/settings" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去建班级</router-link>
-        <router-link to="/" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">看看演示班级</router-link>
+        <router-link to="/" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">去大屏</router-link>
       </div>
     </div>
 

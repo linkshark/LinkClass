@@ -286,7 +286,7 @@ function statusCount(key: AttendStatus): number {
       <p class="mt-1 text-sm text-slate-500">先建一个班级，就能导入学生名单开始用了。</p>
       <div class="mt-4 flex flex-wrap items-center justify-center">
         <router-link to="/admin/settings" class="m-1 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm hover:bg-indigo-600">去建班级</router-link>
-        <router-link to="/" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">看看演示班级</router-link>
+        <router-link to="/" class="m-1 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-sm hover:bg-slate-200">去大屏</router-link>
       </div>
     </div>
 
@@ -348,9 +348,10 @@ function statusCount(key: AttendStatus): number {
         <div v-else-if="!summary || summaryTotal === 0" class="py-8 text-center text-xs text-slate-400 leading-6">
           近 30 天还没有考勤记录。<br />保存一次考勤后这里就有数了。
           <button
+            v-if="rows.length"
             type="button"
             @click="markAllPresent"
-            :disabled="!rows.length || saving"
+            :disabled="saving"
             class="mt-3 bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm disabled:opacity-40"
           >一键全班出勤</button>
         </div>

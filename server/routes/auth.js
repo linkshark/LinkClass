@@ -123,7 +123,10 @@ router.post('/register', (req, res) => {
         .run(classId, id, `${username}的班级`, now, now)
     })
     createUserWithClass()
-    try { broadcast('class_added', { classId, ownerId: id }) } catch { /* 实时通道不可用不影响注册 */ }
+    try {
+      // 契约与 classes.js 一致：{ class: {...} }，客户端 useRealtime 读 e.class
+      broadcast('class_added', { class: { id: classId, name: `${username}的班级`, user_id: id, created_at: now, updated_at: now } })
+    } catch { /* 实时通道不可用不影响注册 */ }
     const token = generateToken(id)
     res.json({
       success: true,

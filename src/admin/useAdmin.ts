@@ -28,16 +28,19 @@ export function useAdmin() {
 
   async function loadClasses(force = false) {
     // 身份变过 → 旧缓存作废（游客的演示班不能带进登录态）
-    const stale = loadedAuthVersion !== authVersion.value
+    const loadingFor = authVersion.value
+    const stale = loadedAuthVersion !== loadingFor
     if (stale) {
       classes.value = []
       currentClassId.value = localStorage.getItem('admin-class-id') || ''
-      loadedAuthVersion = authVersion.value
     }
     if (classes.value.length && !force) return classes.value
     loadingClasses.value = true
     try {
       const res = await api.get('/classes')
+      // 竞态防护：请求飞行期间身份若又变了，这份响应属于旧身份，不能回填
+      if (loadingFor !== authVersion.value) return classes.value
+      loadedAuthVersion = loadingFor
       classes.value = res.data.classes || []
       if (!currentClassId.value || !classes.value.some((c) => c.id === currentClassId.value)) {
         if (classes.value.length) selectClass(classes.value[0].id)
