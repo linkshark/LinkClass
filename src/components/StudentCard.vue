@@ -146,7 +146,10 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
 
 <template>
   <div
-    class="bg-white rounded-2xl shadow-card overflow-hidden hover:shadow-card-hover transition-all duration-300 cursor-pointer relative group card-hover"
+    class="bg-white rounded-2xl shadow-card overflow-hidden hover:shadow-card-hover transition-all duration-300 cursor-pointer relative group card-hover focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2"
+    tabindex="0"
+    role="button"
+    :aria-label="`打开 ${student.name} 的详情`"
     :class="[
       getLevelBorderClass(getDisplayLevel(student)),
       levelFlash ? 'card-level-flash' : '',
@@ -156,6 +159,8 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
       }
     ]"
     @click="emit('click')"
+    @keydown.enter.prevent="emit('click')"
+    @keydown.space.prevent="emit('click')"
   >
     <!-- 评分动效层：飘字 + 粒子（pointer-events-none 不挡点击） -->
     <div class="absolute inset-0 flex items-center justify-center z-20 pointer-events-none overflow-visible">

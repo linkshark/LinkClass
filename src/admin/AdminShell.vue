@@ -8,12 +8,18 @@ import { useAuth } from '@/composables/useAuth'
 
 const { classes, currentClassId, loadClasses, selectClass } = useAdmin()
 
+// 演示班标记：班级名含「演示」且当前是游客身份（双条件，避免误伤真实班级）
+const isDemoClass = (c: any) => !!c && isGuest.value && String(c.name || '').indexOf('演示') >= 0
 // 管理员：班级选择器标出归属（「妈妈的班（mama）」），避免误操作到别人班
 const classLabel = (c: any) => {
-  if (!isAdmin.value) return c.name
-  return c.isMine ? c.name : `${c.name}（${c.ownerName || '他人'}）`
+  const name = String(c.name || '')
+  // 演示班在选项里带 🎭，提示这是示例班级而不是自己的班
+  const label = isDemoClass(c) ? name + ' 🎭' : name
+  if (!isAdmin.value) return label
+  return c.isMine ? label : `${label}（${c.ownerName || '他人'}）`
 }
 const currentClassTarget = computed(() => classes.value.find((c) => c.id === currentClassId.value) || null)
+const isDemoCurrent = computed(() => isDemoClass(currentClassTarget.value))
 const { isGuest, isAdmin, logout, authVersion } = useAuth()
 
 const showAuth = ref(false)
@@ -140,6 +146,8 @@ watch(isGuest, (guest) => {
                   <option v-for="c in classes" :key="c.id" :value="c.id">{{ classLabel(c) }}</option>
                 </select>
                 <span v-else class="text-sm text-slate-400">还没有班级</span>
+                <!-- 顶栏班级名旁的演示徽章：避免老师以为进错了班 -->
+                <span v-if="isDemoCurrent" class="bg-sky-100 text-sky-700 text-[11px] px-2 py-0.5 rounded-full">🎭 演示班</span>
                 <span class="hidden sm:inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full"
                       :class="isAdmin ? 'text-amber-700 bg-amber-50' : 'text-emerald-600 bg-emerald-50'">
                   {{ isGuest ? '● 演示模式' : (isAdmin ? '● 管理员' : '● 教师模式') }}

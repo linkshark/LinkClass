@@ -37,10 +37,15 @@ const toast = useToast()
 
 // 用户认证
 const { isGuest, username, logout, api, needTeacherAuth, isAdmin, user } = useAuth()
+// 演示班标记：班级名含「演示」且当前是游客身份（双条件，避免误伤名字里带"演示"的真实班级）
+const isDemoClass = (c: any) => !!c && isGuest.value && String(c.name || '').indexOf('演示') >= 0
 // 管理员在大屏也能切到任意班级，标注归属避免投错屏
 const classOptionLabel = (c: any) => {
-  if (!isAdmin.value) return c.name
-  return c.user_id === user.value?.id ? c.name : `${c.name}（${c.owner_name || '他人'}）`
+  const name = String(c.name || '')
+  // 演示班在选项里也带 🎭：老师一眼能看出这是示例班级，不是自己的班
+  const label = isDemoClass(c) ? (name.indexOf('演示') >= 0 ? name + ' 🎭' : name + ' · 演示 🎭') : name
+  if (!isAdmin.value) return label
+  return c.user_id === user.value?.id ? label : `${label}（${c.owner_name || '他人'}）`
 }
 const showAuthModal = ref(false)
 // 打开 AuthModal 的模式（需要操作权限时统一走登录）
@@ -795,6 +800,61 @@ function feedTime(ts: number): string {
 // 评分动效：WS 事件驱动的按卡 FX（key=ts 保证快速连击也能触发）
 const cardFx = ref<Record<string, CardFx | null>>({})
 
+// 加分后就地反馈条（学生 + 原因 + 分值 + 撤回），5s 自动消失，可被下一次加分覆盖
+interface ScoreFeedback {
+  id: string
+  studentName: string
+  ruleName: string
+  delta: number
+}
+const scoreFeedback = ref<ScoreFeedback | null>(null)
+let scoreFeedbackTimer: ReturnType<typeof setTimeout> | null = null
+
+function hideScoreFeedback() {
+  if (scoreFeedbackTimer) {
+    clearTimeout(scoreFeedbackTimer)
+    scoreFeedbackTimer = null
+  }
+  scoreFeedback.value = null
+}
+
+function showScoreFeedback(e: ScoreEvent) {
+  hideScoreFeedback()
+  scoreFeedback.value = {
+    id: e.id,
+    studentName: e.studentName,
+    ruleName: e.ruleName,
+    delta: e.delta
+  }
+  scoreFeedbackTimer = setTimeout(() => {
+    scoreFeedback.value = null
+    scoreFeedbackTimer = null
+  }, 5000)
+}
+
+// 撤回本次加分：优先按记录 id，缺失时退回「撤回最新一条」
+async function revokeScoreFeedback() {
+  const fb = scoreFeedback.value
+  if (!fb) return
+  try {
+    if (fb.id) {
+      await api.delete(`/evaluations/${fb.id}`)
+    } else if (currentClass.value) {
+      await api.delete(`/evaluations/latest?classId=${currentClass.value.id}`)
+    } else {
+      toast.error('撤回失败')
+      return
+    }
+    track('action', 'score_undo')
+    toast.success('已撤回')
+    hideScoreFeedback()
+    await loadEvaluationRecords()
+  } catch (error) {
+    console.error('撤回失败:', error)
+    toast.error('撤回失败，请重试')
+  }
+}
+
 // 学生评价记录
 const studentRecords = ref<any[]>([])
 
@@ -859,18 +919,52 @@ function getDisplayLevel(student: Student): number {
   return calculateLevel(student.pet_exp)
 }
 
+// ===================== 上次使用的正式班级 =====================
+// 按老师账号分别记录（pet-garden-last-class:<userId>）：
+// 1. 游客切班一律不记，演示班才不会被带进老师的登录态；
+// 2. 登录时 useAuth 会清掉 pet-garden-current-class / admin-class-id，
+//    所以恢复位置必须存在一个不受身份切换清理的键里，否则每次登录都回到第一个班。
+function lastUsedClassKey(): string {
+  const uid = user.value && user.value.id ? String(user.value.id) : ''
+  return uid ? 'pet-garden-last-class:' + uid : ''
+}
+
+function rememberCurrentClass(id: string) {
+  if (isGuest.value || !id) return
+  try {
+    localStorage.setItem('pet-garden-current-class', id)
+    const key = lastUsedClassKey()
+    if (key) localStorage.setItem(key, id)
+  } catch { /* 隐私模式等禁止写 localStorage 时忽略 */ }
+}
+
+function recallCurrentClassId(): string {
+  try {
+    const key = lastUsedClassKey()
+    if (key) {
+      const byUser = localStorage.getItem(key)
+      if (byUser) return byUser
+    }
+    // 游客不读单键：单键里可能是别的老师（或演示班）留下的位置
+    if (!isGuest.value) return localStorage.getItem('pet-garden-current-class') || ''
+  } catch { /* 忽略存储异常 */ }
+  return ''
+}
+
 // API calls
 async function loadClasses() {
   try {
     const res = await api.get('/classes')
     classes.value = res.data.classes
     if (classes.value.length > 0) {
-      const savedClassId = localStorage.getItem('pet-garden-current-class')
+      const savedClassId = recallCurrentClassId()
       const savedClass = savedClassId ? classes.value.find(c => c.id === savedClassId) : null
-      
+
       if (savedClass) {
+        // 上次的班级还在自己的列表里 → 直接恢复
         await selectClass(savedClass)
       } else if (!currentClass.value || !classes.value.find(c => c.id === currentClass.value?.id)) {
+        // 不在了（被删 / 换了账号）→ 回落到第一个班
         await selectClass(classes.value[0])
       }
     } else {
@@ -884,7 +978,8 @@ async function loadClasses() {
 
 async function selectClass(cls: Class) {
   currentClass.value = cls
-  localStorage.setItem('pet-garden-current-class', cls.id)
+  // 游客切班不写「上次使用的班级」，否则老师登录后会被带回演示班
+  rememberCurrentClass(cls.id)
   await loadStudents()
   refreshCoverageBadge()
   loadTodayAttendance(true)
@@ -1274,7 +1369,7 @@ function skipEvolutionCinematic() {
 }
 
 // WS 计分事件统一入口（score/revoke 同构）：按学生粒度更新 + 卡片 FX + 音效
-function applyScoreEvent(e: ScoreEvent) {
+function applyScoreEvent(e: ScoreEvent, opts?: { revoke?: boolean }) {
   const idx = students.value.findIndex(s => s.id === e.studentId)
   if (idx >= 0) {
     const updated: Student = {
@@ -1312,6 +1407,12 @@ function applyScoreEvent(e: ScoreEvent) {
   } else {
     playScoreDown()
   }
+  // 就地反馈条：仅本次计分（非撤回）；撤回同名学生时收起残留反馈
+  if (!opts?.revoke && e.delta !== 0) {
+    showScoreFeedback(e)
+  } else if (opts?.revoke && scoreFeedback.value && scoreFeedback.value.studentName === e.studentName) {
+    hideScoreFeedback()
+  }
 }
 
 // 实时同步：(重)连接全量重拉 + 增量事件驱动（事件驱动，不做轮询）
@@ -1323,7 +1424,7 @@ const { connected: wsConnected } = useRealtime({
     loadEvaluationRecords()
   },
   onScore: applyScoreEvent,
-  onRevoke: applyScoreEvent,
+  onRevoke: (e) => applyScoreEvent(e, { revoke: true }),
   onPetChanged: (e) => {
     const idx = students.value.findIndex(s => s.id === e.studentId)
     if (idx >= 0) {
@@ -1968,6 +2069,12 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
             {{ classOptionLabel(cls) }}
           </option>
         </select>
+        <!-- 演示班徽章：班级名含「演示」且是游客身份才显示，避免老师以为进错了班 -->
+        <span
+          v-if="isDemoClass(currentClass)"
+          class="shrink-0 text-[11px] font-bold bg-sky-100 text-sky-700 px-2 py-0.5 rounded-full shadow"
+          title="当前是游客演示班；登录或切换班级后才会进入自己的班"
+        >🎭 演示班</span>
         <span class="text-sm text-white/90 font-medium bg-white/20 px-3 py-1 rounded-full" :class="isNarrow ? 'hidden' : ''">
           {{ students.length }} 人
         </span>
@@ -2222,8 +2329,14 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
           </Transition>
         </div>
         </div>
-        <!-- 窄屏工具栏：视图切换 + 搜索 + 更多 -->
+        <!-- 窄屏工具栏：工作台快捷入口 + 视图切换 + 搜索 + 更多 -->
         <div v-if="isNarrow" class="flex items-center gap-1 min-w-0">
+          <!-- 手机端显眼入口：老师上课最常去「今日工作台」（一屏看班级、马上加分） -->
+          <router-link
+            to="/admin/workbench"
+            class="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white/95 hover:bg-white shadow-md whitespace-nowrap leading-none"
+            title="今日工作台"
+          >☀️ 工作台</router-link>
           <div
             v-if="!batchMode && currentClass"
             class="flex items-center gap-0.5 bg-white/95 rounded-lg p-0.5 shadow-md"
@@ -2322,6 +2435,24 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
               📥 批量导入
             </button>
           </div>
+        </div>
+
+        <!-- 搜索无结果：关键词非空且过滤后 0 人 -->
+        <div
+          v-else-if="isLoaded && students.length > 0 && activeView === 'cards' && searchQuery.trim() !== '' && filteredStudents.length === 0"
+          key="no-search-result"
+          class="flex flex-col items-center justify-center min-h-[40vh] text-center"
+        >
+          <div class="text-6xl mb-4">🔍</div>
+          <h3 class="text-xl font-bold text-gray-700 mb-2">没有找到「{{ searchQuery.trim() }}」的同学</h3>
+          <p class="text-gray-500 mb-5">检查一下名字有没有写错，或者换个字试试</p>
+          <button
+            type="button"
+            @click="searchQuery = ''"
+            class="bg-white text-orange-600 border-2 border-orange-200 px-6 py-2.5 rounded-2xl hover:shadow-lg hover:scale-105 transition-all font-bold"
+          >
+            清空搜索
+          </button>
         </div>
 
         <!-- 手机端紧凑列表：姓名 + 积分 + 两个大按钮（一屏加分），宽屏不渲染 -->
@@ -2447,6 +2578,28 @@ function onMobileQuick(payload: { student: QuickStudentLike; points: number }) {
         </div>
       </Transition>
     </main>
+
+    <!-- 加分后就地反馈条：学生 + 原因 + 分值 + 撤回（移动端在快捷条上方） -->
+    <Transition name="slide-up">
+      <div
+        v-if="scoreFeedback"
+        class="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-2rem)]"
+      >
+        <div class="flex items-center gap-3 bg-white rounded-2xl shadow-2xl border border-gray-100 px-4 py-3">
+          <span class="font-bold text-gray-800 truncate">{{ scoreFeedback.studentName }}</span>
+          <span class="text-gray-500 text-sm truncate max-w-[10rem]">{{ scoreFeedback.ruleName }}</span>
+          <span
+            class="font-black text-lg shrink-0"
+            :class="scoreFeedback.delta > 0 ? 'text-green-600' : 'text-red-500'"
+          >{{ scoreFeedback.delta > 0 ? '+' : '' }}{{ scoreFeedback.delta }}</span>
+          <button
+            type="button"
+            class="text-indigo-600 underline text-sm font-medium shrink-0 hover:text-indigo-700"
+            @click="revokeScoreFeedback"
+          >撤回</button>
+        </div>
+      </div>
+    </Transition>
 
     <!-- 创建/编辑班级模态框 -->
     <Transition name="modal">

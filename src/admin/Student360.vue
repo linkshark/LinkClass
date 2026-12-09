@@ -929,7 +929,11 @@ watch(studentId, () => {
       <section id="obs-box" class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm">
         <div class="flex items-center justify-between mb-2">
           <h2 class="font-bold text-slate-800 text-sm">观察速记</h2>
-          <span class="text-[11px] text-slate-400">随手一记，直接进五维与时间线</span>
+          <span class="text-[11px] text-slate-400">
+            随手一记，直接进五维与时间线 ·
+            <span class="text-emerald-600">「进步/亮点」会进家长周报</span>，
+            <span class="text-amber-600">「需关注」不会</span>
+          </span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <select v-model="obsDimension" class="border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white">

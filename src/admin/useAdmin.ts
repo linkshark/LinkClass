@@ -21,8 +21,13 @@ const loadingClasses = ref(false)
 // watch 依赖组件挂载时机（注册发生在首页时后台组件没挂载，watcher 绑不上），比对则每次都生效。
 let loadedAuthVersion = -1
 
+// 「上次用的班级」按账号存：换号/退出再登录不会串到别人的班
+function lastClassKey(userId?: string | null) {
+  return userId ? `pet-garden-last-class:${userId}` : ''
+}
+
 export function useAdmin() {
-  const { api, authVersion } = useAuth()
+  const { api, authVersion, user } = useAuth()
 
   const currentClass = computed(() => classes.value.find((c) => c.id === currentClassId.value) || null)
 
@@ -32,7 +37,9 @@ export function useAdmin() {
     const stale = loadedAuthVersion !== loadingFor
     if (stale) {
       classes.value = []
-      currentClassId.value = localStorage.getItem('admin-class-id') || ''
+      // 优先恢复该账号上次用的班级；没有则回落到第一个班
+      const key = lastClassKey(user.value?.id)
+      currentClassId.value = (key && localStorage.getItem(key)) || localStorage.getItem('admin-class-id') || ''
     }
     if (classes.value.length && !force) return classes.value
     loadingClasses.value = true
@@ -54,6 +61,11 @@ export function useAdmin() {
   function selectClass(id: string) {
     currentClassId.value = id
     localStorage.setItem('admin-class-id', id)
+    // 按账号记住，登录后能恢复；游客不记（演示班不该被当成"上次的班"）
+    const key = lastClassKey(user.value?.id)
+    if (key && user.value && !user.value.isGuest) {
+      try { localStorage.setItem(key, id) } catch { /* 忽略存储异常 */ }
+    }
   }
 
   return { classes, currentClassId, currentClass, loadClasses, selectClass, loadingClasses, api }
