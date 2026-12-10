@@ -30,6 +30,3 @@ deploy/.env
 # 临时
 tmp/
 *.tmp
-
-# CI 配置：当前 GitHub token 缺 workflow scope，暂不推送（拿到权限后删除下面这行即可）
-.github/workflows/ci.yml

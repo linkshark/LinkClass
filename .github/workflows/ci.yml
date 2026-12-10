@@ -1,0 +1,44 @@
+# 只做构建与测试，不做部署（部署走家里的 iStoreOS 蓝绿脚本）
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 使用 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: 安装前端依赖
+        run: npm ci
+
+      - name: 安装后端依赖
+        run: npm ci --prefix server
+
+      - name: 类型检查
+        run: npx vue-tsc --noEmit
+
+      - name: 单元测试
+        run: npx vitest run
+
+      - name: 构建
+        run: npm run build
+
+      # 兜底：确认 src/data 这类源码没被 .gitignore 误伤（曾导致全新 clone 构建失败）
+      - name: 校验关键源码已入库
+        run: |
+          test -f src/data/pets.ts || (echo "::error::src/data/pets.ts 缺失，检查 .gitignore" && exit 1)
+          test -f src/components/ConfirmHost.vue || (echo "::error::ConfirmHost.vue 缺失" && exit 1)
+          echo "关键源码齐全"
